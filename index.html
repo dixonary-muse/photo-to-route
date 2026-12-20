@@ -33,6 +33,11 @@
 
   /* ---------- intro ---------- */
   .intro{padding:6px 2px 18px}
+  .intro-top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .lang-toggle{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:4px;flex:none;margin-top:4px}
+  .lang-toggle button{border:0;background:transparent;color:var(--muted);border-radius:99px;padding:7px 16px;font-size:14px;font-weight:800;min-height:36px}
+  .lang-toggle button[aria-pressed="true"]{background:var(--teal);color:#fff}
+  @media (prefers-color-scheme: dark){ .lang-toggle button[aria-pressed="true"]{color:#08231f} }
   .intro h1{margin:0 0 6px; font-size:clamp(26px,6vw,38px); font-weight:900; letter-spacing:.01em; line-height:1.2}
   .intro h1 .route-word{color:var(--teal)}
   .intro p{margin:0; color:var(--muted); font-size:15px; max-width:640px}
@@ -174,21 +179,27 @@
 <div class="wrap">
 
   <header class="intro">
-    <h1>相片變<span class="route-word">路線</span> Photo to Route</h1>
-    <p>揀幾張相，自動讀出每張相入面嘅 GPS 位置，按拍攝時間排好，砌成一條 Google Maps 路線。</p>
+    <div class="intro-top">
+      <h1 id="appTitle">相片變<span class="route-word">路線</span> Photo to Route</h1>
+      <div class="lang-toggle" role="group" aria-label="Language / 語言">
+        <button type="button" id="langZh" aria-pressed="true">中文</button>
+        <button type="button" id="langEn" aria-pressed="false">English</button>
+      </div>
+    </div>
+    <p data-i18n="intro"></p>
     <ol class="steps">
-      <li><b>1</b>揀相（可揀多張）</li>
-      <li><b>2</b>檢查次序</li>
-      <li><b>3</b>預覽路線、開 Google Maps</li>
+      <li><b>1</b><span data-i18n="step1"></span></li>
+      <li><b>2</b><span data-i18n="step2"></span></li>
+      <li><b>3</b><span data-i18n="step3"></span></li>
     </ol>
   </header>
 
   <div class="layout">
     <!-- left: picker + stops -->
     <div class="col-list">
-      <section class="card card-pad" aria-label="揀相">
-        <h2>揀相</h2>
-        <p class="sub">喺 iPhone 會開 Photo Library（相簿）；電腦可以拖放相片入嚟。支援 JPEG、HEIC、PNG、WebP。</p>
+      <section class="card card-pad" id="pickerSection">
+        <h2 data-i18n="pickTitle"></h2>
+        <p class="sub" data-i18n="pickSub"></p>
 
         <button type="button" class="drop" id="dropBtn">
           <svg width="46" height="46" viewBox="0 0 48 48" fill="none" aria-hidden="true">
@@ -198,7 +209,7 @@
             <path d="M15 19 C 22 30, 28 18, 36 27" stroke="var(--pin)" stroke-width="2" stroke-dasharray="3.5 3.5" fill="none" stroke-linecap="round"/>
           </svg>
           <span class="big" id="dropTitle">撳呢度揀相</span>
-          <span class="small">可以一次過揀多張相 · Select multiple photos</span>
+          <span class="small" data-i18n="dropSmall"></span>
         </button>
         <input type="file" id="fileInput" accept="image/*,.heic,.heif" multiple hidden>
 
@@ -208,38 +219,38 @@
             <path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="var(--teal)" stroke-width="2"/>
             <circle cx="12" cy="15" r="1.8" fill="var(--teal)"/>
           </svg>
-          <span><strong>相片唔會上載，唔會儲存任何資料。</strong>讀取位置（EXIF）全部喺你部裝置嘅瀏覽器入面做，重新整理頁面就會清除；只有砌好路線之後，座標會傳送俾 Google Maps 載入預覽地圖。</span>
+          <span id="privacyText"></span>
         </div>
 
         <details class="tips">
-          <summary>啲相讀唔到位置？睇吓呢度</summary>
+          <summary data-i18n="tipsTitle"></summary>
           <ul>
-            <li>相片本身要有 GPS 資料：影相嗰陣要開咗「位置服務」，而且相機 App 要有位置權限（設定 → 私隱與保安 → 位置服務 → 相機）。</li>
-            <li>喺 iPhone 揀相嗰陣，如果見到「選項」，記得開返「位置」，唔好俾系統移除位置資料。</li>
-            <li>經 WhatsApp、社交平台下載返嚟嘅相，通常已經俾人洗走咗位置資料，讀唔到係正常。</li>
-            <li>截圖一般冇 GPS 位置。</li>
+            <li data-i18n="tip1"></li>
+            <li data-i18n="tip2"></li>
+            <li data-i18n="tip3"></li>
+            <li data-i18n="tip4"></li>
           </ul>
         </details>
 
         <p class="status" id="status" role="status" aria-live="polite"></p>
       </section>
 
-      <section class="card card-pad" style="margin-top:18px" aria-label="路線停靠點">
+      <section class="card card-pad" style="margin-top:18px" id="stopsSection">
         <div class="list-head">
           <h2 id="stopsTitle">路線停靠點</h2>
           <div class="list-tools">
-            <button type="button" class="tool" id="sortBtn" disabled>按拍攝時間排</button>
-            <button type="button" class="tool" id="reverseBtn" disabled>掉轉路線</button>
-            <button type="button" class="tool" id="clearBtn" disabled>清除全部</button>
+            <button type="button" class="tool" id="sortBtn" disabled data-i18n="sortBtn"></button>
+            <button type="button" class="tool" id="reverseBtn" disabled data-i18n="reverseBtn"></button>
+            <button type="button" class="tool" id="clearBtn" disabled data-i18n="clearBtn"></button>
           </div>
         </div>
-        <p class="sub" style="margin-bottom:0">預設按拍攝時間排次序；用 ↑ ↓ 可以自己調，✕ 移除嗰張相。</p>
-        <p class="empty-note" id="stopsEmpty">未揀相。揀咗之後，每張有位置嘅相會變成路線上面一個停靠點。</p>
+        <p class="sub" style="margin-bottom:0" data-i18n="stopsSub"></p>
+        <p class="empty-note" id="stopsEmpty" data-i18n="stopsEmpty"></p>
         <ol class="stops" id="stopsList"></ol>
 
         <div class="skipped" id="skippedBox" hidden>
-          <h3>冇加入路線嘅相</h3>
-          <p class="sub">以下相片讀唔到位置，所以冇放入路線：</p>
+          <h3 data-i18n="skippedTitle"></h3>
+          <p class="sub" data-i18n="skippedSub"></p>
           <div id="skippedList"></div>
         </div>
       </section>
@@ -247,26 +258,26 @@
 
     <!-- right: map preview -->
     <div class="col-map">
-      <section class="card card-pad" aria-label="路線預覽">
-        <h2>路線預覽</h2>
-        <p class="sub">Google Maps 即時預覽，改次序或者交通方式會即刻更新。</p>
+      <section class="card card-pad" id="previewSection">
+        <h2 data-i18n="previewTitle"></h2>
+        <p class="sub" data-i18n="previewSub"></p>
 
-        <div class="modes" role="group" aria-label="交通方式">
+        <div class="modes" role="group" id="modesGroup">
           <button type="button" data-mode="walking" aria-pressed="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="1.8" fill="currentColor" stroke="none"/><path d="M13 7l-2.5 5L13 15l1 5M10.5 12L7 15l-.5 5M13 15l3 2.5 1 3.5M11 9l3 1.5 2.5.5"/></svg>
-            步行
+            <span data-i18n="modeWalking"></span>
           </button>
           <button type="button" data-mode="driving" aria-pressed="false">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16l1.5-6A2 2 0 0 1 7.4 8.5h9.2a2 2 0 0 1 1.9 1.5L20 16M4 16h16M4 16v3M20 16v3"/><circle cx="7.5" cy="18.5" r="1.4"/><circle cx="16.5" cy="18.5" r="1.4"/></svg>
-            揸車
+            <span data-i18n="modeDriving"></span>
           </button>
           <button type="button" data-mode="transit" aria-pressed="false">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="13" rx="3"/><path d="M5 10h14M8.5 20l2-4M15.5 20l-2-4"/><circle cx="9" cy="13" r=".6" fill="currentColor"/><circle cx="15" cy="13" r=".6" fill="currentColor"/></svg>
-            公共交通
+            <span data-i18n="modeTransit"></span>
           </button>
           <button type="button" data-mode="bicycling" aria-pressed="false">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="17" r="3.5"/><circle cx="18" cy="17" r="3.5"/><path d="M6 17L10 9h5l3 8M10 9L8.5 6H6M15 9l-1.5-3H11"/></svg>
-            踩單車
+            <span data-i18n="modeBicycling"></span>
           </button>
         </div>
 
@@ -277,10 +288,10 @@
               <path d="M18 58a9 9 0 1 1 18 0c0 7-9 15-9 15S18 65 18 58Z" fill="var(--pin)"/><circle cx="27" cy="58" r="3.4" fill="#fff"/>
               <path d="M116 12a9 9 0 1 1 18 0c0 7-9 15-9 15s-9-8-9-15Z" fill="var(--teal)"/><circle cx="125" cy="12" r="3.4" fill="#fff"/>
             </svg>
-            <span class="t">地圖預覽會喺呢度出現</span>
-            <p>揀咗有 GPS 位置嘅相之後，成條路線會即刻喺度預覽到。</p>
+            <span class="t" data-i18n="mapEmptyTitle"></span>
+            <p data-i18n="mapEmptySub"></p>
           </div>
-          <iframe id="mapFrame" title="Google Maps 路線預覽" loading="lazy" allowfullscreen
+          <iframe id="mapFrame" title="Google Maps" loading="lazy" allowfullscreen
                   referrerpolicy="no-referrer-when-downgrade" hidden></iframe>
         </div>
 
@@ -293,20 +304,20 @@
               <path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11Z" fill="#fff"/>
               <circle cx="12" cy="10" r="2.8" fill="var(--pin)"/>
             </svg>
-            <span id="openBtnText">喺 Google Maps 開啟路線</span>
+            <span id="openBtnText"></span>
           </a>
-          <button type="button" class="btn-ghost" id="copyBtn" disabled>複製路線連結</button>
+          <button type="button" class="btn-ghost" id="copyBtn" disabled data-i18n="copyBtn"></button>
           <span class="copy-note" id="copyNote" aria-live="polite"></span>
         </div>
       </section>
     </div>
   </div>
 
-  <footer>路線由 Google Maps 計算；實際路程同時間以 Google Maps 顯示為準。</footer>
+  <footer data-i18n="footer"></footer>
 </div>
 
 <div class="sticky-bar" id="stickyBar" hidden>
-  <a class="btn-open" id="stickyOpenBtn" href="#" target="_blank" rel="noopener">喺 Google Maps 開啟路線</a>
+  <a class="btn-open" id="stickyOpenBtn" href="#" target="_blank" rel="noopener"></a>
 </div>
 
 <script>
@@ -626,8 +637,123 @@ function haversineKm(a, b){
 }
 /* ================= PURE_END ================= */
 
+
+/* ================= i18n (in-memory only; nothing is stored) ================= */
+var LANG = "zh";
+var STR = {
+  zh: {
+    docTitle: "Photo to Route｜相片變路線",
+    appTitle: '相片變<span class="route-word">路線</span> Photo to Route',
+    intro: "揀幾張相，自動讀出每張相入面嘅 GPS 位置，按拍攝時間排好，砌成一條 Google Maps 路線。",
+    step1: "揀相（可揀多張）", step2: "檢查次序", step3: "預覽路線、開 Google Maps",
+    pickTitle: "揀相",
+    pickSub: "喺 iPhone 會開 Photo Library（相簿）；電腦可以拖放相片入嚟。支援 JPEG、HEIC、PNG、WebP。",
+    dropTitle: "撳呢度揀相", dropMore: "再加相",
+    dropSmall: "可以一次過揀多張相",
+    privacy: "<strong>相片唔會上載，唔會儲存任何資料。</strong>讀取位置（EXIF）全部喺你部裝置嘅瀏覽器入面做，重新整理頁面就會清除；只有砌好路線之後，座標會傳送俾 Google Maps 載入預覽地圖。",
+    tipsTitle: "啲相讀唔到位置？睇吓呢度",
+    tip1: "相片本身要有 GPS 資料：影相嗰陣要開咗「位置服務」，而且相機 App 要有位置權限（設定 → 私隱與保安 → 位置服務 → 相機）。",
+    tip2: "喺 iPhone 揀相嗰陣，如果見到「選項」，記得開返「位置」，唔好俾系統移除位置資料。",
+    tip3: "經 WhatsApp、社交平台下載返嚟嘅相，通常已經俾人洗走咗位置資料，讀唔到係正常。",
+    tip4: "截圖一般冇 GPS 位置。",
+    stopsTitle: "路線停靠點",
+    stopsTitleN: function(n){ return "路線停靠點（" + n + " 個）"; },
+    sortBtn: "按拍攝時間排", reverseBtn: "掉轉路線", clearBtn: "清除全部",
+    stopsSub: "預設按拍攝時間排次序；用 ↑ ↓ 可以自己調，✕ 移除嗰張相。",
+    stopsEmpty: "未揀相。揀咗之後，每張有位置嘅相會變成路線上面一個停靠點。",
+    skippedTitle: "冇加入路線嘅相",
+    skippedSub: "以下相片讀唔到位置，所以冇放入路線：",
+    previewTitle: "路線預覽",
+    previewSub: "Google Maps 即時預覽，改次序或者交通方式會即刻更新。",
+    modesLabel: "交通方式",
+    modeWalking: "步行", modeDriving: "揸車", modeTransit: "公共交通", modeBicycling: "踩單車",
+    mapEmptyTitle: "地圖預覽會喺呢度出現",
+    mapEmptySub: "揀咗有 GPS 位置嘅相之後，成條路線會即刻喺度預覽到。",
+    mapFrameTitle: "Google Maps 路線預覽",
+    openRoute: "喺 Google Maps 開啟路線",
+    openPlace: "喺 Google Maps 開啟呢個位置",
+    copyBtn: "複製路線連結", copied: "已複製連結 ✓",
+    footer: "路線由 Google Maps 計算；實際路程同時間以 Google Maps 顯示為準。",
+    pickerLabel: "揀相", stopsLabel: "路線停靠點", previewLabel: "路線預覽",
+    reading: function(n){ return "讀緊 " + n + " 張相嘅位置資料…"; },
+    addedBoth: function(a,b){ return "加咗 " + a + " 個停靠點；有 " + b + " 張相讀唔到位置（見下面）。"; },
+    added: function(a){ return "加咗 " + a + " 個停靠點，路線已經砌好。"; },
+    addedNone: "呢批相全部讀唔到位置資料，未能砌路線。",
+    photoName: "相片", noPreview: "預覽唔到",
+    rolePlace: "位置", roleStart: "起點", roleEnd: "終點", roleVia: "途經",
+    takenAt: function(t){ return "拍攝：" + t; },
+    noTime: "冇拍攝時間資料",
+    moveUp: "上移", moveDown: "下移", removePhoto: "移除呢張相",
+    skipNoGps: "相片入面冇 GPS 位置資料",
+    skipNoExif: "讀唔到 EXIF 資料（可能係格式唔支援，或者位置俾人移除咗）",
+    sumOne: "<span><b>1</b> 個位置</span>",
+    sumStops: function(n){ return "<span><b>" + n + "</b> 個停靠點</span>"; },
+    sumDist: function(d){ return "<span>停靠點之間直線距離合共約 <b>" + d + "</b>（實際路程以 Google Maps 為準）</span>"; },
+    metres: function(m){ return m + " 米"; }, km: function(k){ return k + " 公里"; },
+    sumSpan: function(d){ return "<span>相片時間跨度約 <b>" + d + "</b></span>"; },
+    hoursMins: function(h,m){ return h + " 小時 " + m + " 分鐘"; },
+    mins: function(m){ return m + " 分鐘"; },
+    waypointWarn: function(n){ return "留意：Google Maps 路線連結最多支援起點、終點加 9 個途經點（合共 11 個）。你而家有 " + n + " 個停靠點，Google Maps 可能只會顯示頭 11 個；預覽同連結仍然會包含全部座標。想完整顯示，可以分開兩段路線，或者移除部分相。"; }
+  },
+  en: {
+    docTitle: "Photo to Route",
+    appTitle: 'Photo to <span class="route-word">Route</span>',
+    intro: "Pick a few photos and the app reads the GPS location inside each one, orders them by capture time, and builds a Google Maps route.",
+    step1: "Pick photos (multiple OK)", step2: "Check the order", step3: "Preview the route, open Google Maps",
+    pickTitle: "Pick photos",
+    pickSub: "On iPhone this opens your Photo Library; on a computer you can also drag and drop photos here. JPEG, HEIC, PNG and WebP are supported.",
+    dropTitle: "Tap here to pick photos", dropMore: "Add more photos",
+    dropSmall: "You can select multiple photos at once",
+    privacy: "<strong>Photos are never uploaded, and nothing is stored.</strong> Location data (EXIF) is read entirely in your device's browser and is cleared when you refresh the page; only after the route is built are the coordinates sent to Google Maps to load the preview map.",
+    tipsTitle: "Photos with no readable location? Read this",
+    tip1: "The photo itself needs GPS data: Location Services must have been on when you took it, and the Camera app needs location permission (Settings → Privacy & Security → Location Services → Camera).",
+    tip2: "On iPhone, if you see “Options” while picking photos, make sure “Location” is turned on so the system does not strip the location data.",
+    tip3: "Photos downloaded via WhatsApp or social platforms have usually had their location data removed, so it is normal that nothing can be read from them.",
+    tip4: "Screenshots generally have no GPS location.",
+    stopsTitle: "Route stops",
+    stopsTitleN: function(n){ return "Route stops (" + n + ")"; },
+    sortBtn: "Sort by capture time", reverseBtn: "Reverse route", clearBtn: "Clear all",
+    stopsSub: "Ordered by capture time by default; use ↑ ↓ to adjust, ✕ to remove a photo.",
+    stopsEmpty: "No photos picked yet. Once you pick some, each photo with a location becomes a stop on the route.",
+    skippedTitle: "Photos not added to the route",
+    skippedSub: "No location could be read from these photos, so they were left out of the route:",
+    previewTitle: "Route preview",
+    previewSub: "Live Google Maps preview — changing the order or travel mode updates it instantly.",
+    modesLabel: "Travel mode",
+    modeWalking: "Walking", modeDriving: "Driving", modeTransit: "Transit", modeBicycling: "Cycling",
+    mapEmptyTitle: "The map preview will appear here",
+    mapEmptySub: "Once you pick photos with GPS locations, the whole route will preview here right away.",
+    mapFrameTitle: "Google Maps route preview",
+    openRoute: "Open route in Google Maps",
+    openPlace: "Open this place in Google Maps",
+    copyBtn: "Copy route link", copied: "Link copied ✓",
+    footer: "The route is calculated by Google Maps; actual distance and time are as shown in Google Maps.",
+    pickerLabel: "Pick photos", stopsLabel: "Route stops", previewLabel: "Route preview",
+    reading: function(n){ return "Reading location data from " + n + (n === 1 ? " photo…" : " photos…"); },
+    addedBoth: function(a,b){ return "Added " + a + (a === 1 ? " stop" : " stops") + "; " + b + (b === 1 ? " photo" : " photos") + " had no readable location (see below)."; },
+    added: function(a){ return "Added " + a + (a === 1 ? " stop" : " stops") + " — your route is ready."; },
+    addedNone: "No location data could be read from any of these photos, so no route could be built.",
+    photoName: "Photo", noPreview: "No preview",
+    rolePlace: "Location", roleStart: "Start", roleEnd: "End", roleVia: "Via",
+    takenAt: function(t){ return "Taken: " + t; },
+    noTime: "No capture time data",
+    moveUp: "Move up", moveDown: "Move down", removePhoto: "Remove this photo",
+    skipNoGps: "No GPS location data in this photo",
+    skipNoExif: "Could not read EXIF data (unsupported format, or the location was removed)",
+    sumOne: "<span><b>1</b> location</span>",
+    sumStops: function(n){ return "<span><b>" + n + "</b> stops</span>"; },
+    sumDist: function(d){ return "<span>Straight-line distance between stops totals about <b>" + d + "</b> (actual route distance per Google Maps)</span>"; },
+    metres: function(m){ return m + " m"; }, km: function(k){ return k + " km"; },
+    sumSpan: function(d){ return "<span>Photos span about <b>" + d + "</b></span>"; },
+    hoursMins: function(h,m){ return h + " h " + m + " min"; },
+    mins: function(m){ return m + " min"; },
+    waypointWarn: function(n){ return "Note: a Google Maps directions link supports at most a start, an end and 9 waypoints (11 stops in total). You currently have " + n + " stops, so Google Maps may only show the first 11; the preview and link still include all coordinates. To show everything, split the route in two or remove some photos."; }
+  }
+};
+function t(key){ return STR[LANG][key]; }
+
 /* ================= UI ================= */
-var state = { stops: [], skipped: [], mode: "walking", seq: 0 };
+var state = { stops: [], skipped: [], mode: "walking", seq: 0, status: null };
 
 var $ = function(id){ return document.getElementById(id); };
 var fileInput = $("fileInput"), dropBtn = $("dropBtn"), statusEl = $("status");
@@ -649,10 +775,18 @@ dropBtn.addEventListener("drop", function(e){
   if (files.length) handleFiles(files);
 });
 
-function setStatus(msg){ statusEl.textContent = msg || ""; }
+function setStatus(key, a, b){
+  state.status = key ? {key: key, a: a, b: b} : null;
+  paintStatus();
+}
+function paintStatus(){
+  if (!state.status){ statusEl.textContent = ""; return; }
+  var v = t(state.status.key);
+  statusEl.textContent = typeof v === "function" ? v(state.status.a, state.status.b) : v;
+}
 
 function handleFiles(files){
-  setStatus("讀緊 " + files.length + " 張相嘅位置資料…");
+  setStatus("reading", files.length);
   var batch = [];
   var chain = Promise.resolve();
   files.forEach(function(file){
@@ -661,14 +795,14 @@ function handleFiles(files){
         var ex = parsePhotoExif(buf);
         batch.push({
           id: ++state.seq,
-          name: file.name || "相片",
+          name: file.name || t("photoName"),
           url: URL.createObjectURL(file),
           lat: ex.lat, lng: ex.lng,
           time: parseExifTime(ex.timeRaw),
           found: ex.found
         });
       }).catch(function(){
-        batch.push({id: ++state.seq, name: file.name || "相片",
+        batch.push({id: ++state.seq, name: file.name || t("photoName"),
                     url: URL.createObjectURL(file), lat: null, lng: null, time: null, found: false});
       });
     });
@@ -686,11 +820,11 @@ function handleFiles(files){
     state.stops = state.stops.concat(located);
     state.skipped = state.skipped.concat(skipped);
     if (located.length && skipped.length)
-      setStatus("加咗 " + located.length + " 個停靠點；有 " + skipped.length + " 張相讀唔到位置（見下面）。");
+      setStatus("addedBoth", located.length, skipped.length);
     else if (located.length)
-      setStatus("加咗 " + located.length + " 個停靠點，路線已經砌好。");
+      setStatus("added", located.length);
     else
-      setStatus("呢批相全部讀唔到位置資料，未能砌路線。");
+      setStatus("addedNone");
     render();
   });
 }
@@ -706,7 +840,7 @@ function thumbHtml(p, num){
   var pin = num ? '<span class="pin-num"><span>' + num + "</span></span>" : "";
   return '<span class="thumb">' + pin +
     '<img src="' + p.url + '" alt="' + escapeHtml(p.name) + '" ' +
-    'onerror="this.outerHTML=\'<span class=&quot;noimg&quot;>預覽唔到</span>\'"></span>';
+    'onerror="this.outerHTML=\'<span class=&quot;noimg&quot;>' + escapeHtml(t("noPreview")) + '</span>\'"></span>';
 }
 function escapeHtml(s){
   return String(s).replace(/[&<>"']/g, function(c){
@@ -719,14 +853,14 @@ function render(){
 
   // --- stop list ---
   $("stopsEmpty").hidden = n > 0;
-  $("stopsTitle").textContent = n ? "路線停靠點（" + n + " 個）" : "路線停靠點";
+  $("stopsTitle").textContent = n ? t("stopsTitleN")(n) : t("stopsTitle");
   $("sortBtn").disabled = n < 2;
   $("reverseBtn").disabled = n < 2;
   $("clearBtn").disabled = !(n || state.skipped.length);
-  $("dropTitle").textContent = (n || state.skipped.length) ? "再加相" : "撳呢度揀相";
+  $("dropTitle").textContent = (n || state.skipped.length) ? t("dropMore") : t("dropTitle");
 
   $("stopsList").innerHTML = stops.map(function(p, i){
-    var role = n === 1 ? "位置" : i === 0 ? "起點" : i === n - 1 ? "終點" : "途經";
+    var role = n === 1 ? t("rolePlace") : i === 0 ? t("roleStart") : i === n - 1 ? t("roleEnd") : t("roleVia");
     var roleCls = (i === n - 1 && n > 1) ? "role end" : "role";
     var when = fmtTime(p.time);
     return '<li class="stop">' + thumbHtml(p, i + 1) +
@@ -734,23 +868,23 @@ function render(){
         '<div class="stop-top"><span class="' + roleCls + '">' + role + '</span>' +
         '<span class="fname">' + escapeHtml(p.name) + "</span></div>" +
         '<div class="coords">' + p.lat.toFixed(6) + ", " + p.lng.toFixed(6) + "</div>" +
-        (when ? '<div class="when">拍攝：' + when + "</div>" : '<div class="when">冇拍攝時間資料</div>') +
+        (when ? '<div class="when">' + escapeHtml(t("takenAt")(when)) + "</div>" : '<div class="when">' + escapeHtml(t("noTime")) + "</div>") +
       "</div>" +
       '<div class="stop-btns">' +
-        '<button type="button" class="icon-btn" data-act="up" data-i="' + i + '" aria-label="上移" ' + (i === 0 ? "disabled" : "") + ">↑</button>" +
-        '<button type="button" class="icon-btn" data-act="down" data-i="' + i + '" aria-label="下移" ' + (i === n - 1 ? "disabled" : "") + ">↓</button>" +
-        '<button type="button" class="icon-btn remove" data-act="remove" data-i="' + i + '" aria-label="移除呢張相">✕</button>' +
+        '<button type="button" class="icon-btn" data-act="up" data-i="' + i + '" aria-label="' + escapeHtml(t("moveUp")) + '" ' + (i === 0 ? "disabled" : "") + ">↑</button>" +
+        '<button type="button" class="icon-btn" data-act="down" data-i="' + i + '" aria-label="' + escapeHtml(t("moveDown")) + '" ' + (i === n - 1 ? "disabled" : "") + ">↓</button>" +
+        '<button type="button" class="icon-btn remove" data-act="remove" data-i="' + i + '" aria-label="' + escapeHtml(t("removePhoto")) + '">✕</button>' +
       "</div></li>";
   }).join("");
 
   // --- skipped ---
   $("skippedBox").hidden = state.skipped.length === 0;
   $("skippedList").innerHTML = state.skipped.map(function(p, i){
-    var reason = p.found ? "相片入面冇 GPS 位置資料" : "讀唔到 EXIF 資料（可能係格式唔支援，或者位置俾人移除咗）";
+    var reason = p.found ? t("skipNoGps") : t("skipNoExif");
     return '<div class="skip-item">' + thumbHtml(p, 0) +
       '<div class="stop-info"><div class="fname">' + escapeHtml(p.name) + "</div>" +
       '<div class="skip-reason">' + reason + "</div></div>" +
-      '<button type="button" class="icon-btn remove" data-skip-remove="' + i + '" aria-label="移除呢張相">✕</button></div>';
+      '<button type="button" class="icon-btn remove" data-skip-remove="' + i + '" aria-label="' + escapeHtml(t("removePhoto")) + '">✕</button></div>';
   }).join("");
 
   // --- map preview + links ---
@@ -769,30 +903,30 @@ function render(){
     openBtn.href = link; openBtn.removeAttribute("aria-disabled");
     stickyBtn.href = link; sticky.hidden = false;
     document.body.classList.add("has-sticky");
-    $("openBtnText").textContent = n === 1 ? "喺 Google Maps 開啟呢個位置" : "喺 Google Maps 開啟路線";
+    $("openBtnText").textContent = n === 1 ? t("openPlace") : t("openRoute");
     stickyBtn.textContent = $("openBtnText").textContent;
   } else {
     openBtn.href = "#"; openBtn.setAttribute("aria-disabled", "true");
     sticky.hidden = true; document.body.classList.remove("has-sticky");
-    $("openBtnText").textContent = "喺 Google Maps 開啟路線";
+    $("openBtnText").textContent = t("openRoute");
+    stickyBtn.textContent = t("openRoute");
   }
   $("copyBtn").disabled = !link;
 
   // --- summary ---
   var parts = [];
-  if (n === 1) parts.push("<span><b>1</b> 個位置</span>");
+  if (n === 1) parts.push(t("sumOne"));
   if (n >= 2){
     var km = 0;
     for (var i = 1; i < n; i++) km += haversineKm(stops[i-1], stops[i]);
-    parts.push("<span><b>" + n + "</b> 個停靠點</span>");
-    parts.push("<span>停靠點之間直線距離合共約 <b>" +
-      (km < 1 ? Math.round(km * 1000) + " 米" : km.toFixed(1) + " 公里") + "</b>（實際路程以 Google Maps 為準）</span>");
+    parts.push(t("sumStops")(n));
+    parts.push(t("sumDist")(km < 1 ? t("metres")(Math.round(km * 1000)) : t("km")(km.toFixed(1))));
   }
   var times = stops.filter(function(p){ return p.time; }).map(function(p){ return p.time; });
   if (times.length >= 2){
     var spanMin = Math.round((Math.max.apply(null, times) - Math.min.apply(null, times)) / 60000);
-    if (spanMin > 0) parts.push("<span>相片時間跨度約 <b>" +
-      (spanMin >= 60 ? Math.floor(spanMin/60) + " 小時 " + (spanMin%60) + " 分鐘" : spanMin + " 分鐘") + "</b></span>");
+    if (spanMin > 0) parts.push(t("sumSpan")(
+      spanMin >= 60 ? t("hoursMins")(Math.floor(spanMin/60), spanMin%60) : t("mins")(spanMin)));
   }
   $("summary").innerHTML = parts.join("");
 
@@ -800,8 +934,7 @@ function render(){
   var warn = $("waypointWarn");
   if (n > 11){
     warn.hidden = false;
-    warn.textContent = "留意：Google Maps 路線連結最多支援起點、終點加 9 個途經點（合共 11 個）。你而家有 " + n +
-      " 個停靠點，Google Maps 可能只會顯示頭 11 個；預覽同連結仍然會包含全部座標。想完整顯示，可以分開兩段路線，或者移除部分相。";
+    warn.textContent = t("waypointWarn")(n);
   } else warn.hidden = true;
 }
 
@@ -840,7 +973,7 @@ $("reverseBtn").addEventListener("click", function(){ state.stops.reverse(); ren
 $("clearBtn").addEventListener("click", function(){
   state.stops.concat(state.skipped).forEach(function(p){ URL.revokeObjectURL(p.url); });
   state.stops = []; state.skipped = [];
-  setStatus("");
+  setStatus(null);
   render();
 });
 
@@ -857,7 +990,7 @@ Array.prototype.forEach.call(document.querySelectorAll(".modes button"), functio
 $("copyBtn").addEventListener("click", function(){
   var link = googleMapsUrl(state.stops, state.mode);
   if (!link) return;
-  function done(){ $("copyNote").textContent = "已複製連結 ✓"; setTimeout(function(){ $("copyNote").textContent = ""; }, 2500); }
+  function done(){ $("copyNote").textContent = t("copied"); setTimeout(function(){ $("copyNote").textContent = ""; }, 2500); }
   if (navigator.clipboard && navigator.clipboard.writeText){
     navigator.clipboard.writeText(link).then(done, function(){ fallbackCopy(link, done); });
   } else fallbackCopy(link, done);
@@ -870,7 +1003,30 @@ function fallbackCopy(text, done){
   document.body.removeChild(ta);
 }
 
-render();
+function applyLang(lang){
+  LANG = lang;
+  document.documentElement.lang = lang === "en" ? "en" : "zh-Hant-HK";
+  document.title = t("docTitle");
+  $("appTitle").innerHTML = t("appTitle");
+  $("privacyText").innerHTML = t("privacy");
+  Array.prototype.forEach.call(document.querySelectorAll("[data-i18n]"), function(el){
+    el.textContent = t(el.getAttribute("data-i18n"));
+  });
+  $("pickerSection").setAttribute("aria-label", t("pickerLabel"));
+  $("stopsSection").setAttribute("aria-label", t("stopsLabel"));
+  $("previewSection").setAttribute("aria-label", t("previewLabel"));
+  $("modesGroup").setAttribute("aria-label", t("modesLabel"));
+  $("mapFrame").title = t("mapFrameTitle");
+  $("langZh").setAttribute("aria-pressed", lang === "zh" ? "true" : "false");
+  $("langEn").setAttribute("aria-pressed", lang === "en" ? "true" : "false");
+  $("copyNote").textContent = "";
+  paintStatus();
+  render();
+}
+$("langZh").addEventListener("click", function(){ applyLang("zh"); });
+$("langEn").addEventListener("click", function(){ applyLang("en"); });
+
+applyLang("zh");
 </script>
 </body>
 </html>
