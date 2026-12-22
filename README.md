@@ -15,6 +15,7 @@ Pick multiple photos and turn their locations into one Google Maps route. No ins
 - 可揀步行／揸車／公共交通／踩單車，撳「喺 Google Maps 開啟路線」跳去 Google Maps，亦可以複製連結
 - 讀唔到位置嘅相會分開列出原因，唔會靜靜雞消失
 - **中英文介面**切換
+- **字體大小**小／中／大切換，選擇會記住
 
 - Pick **multiple photos** from your Photo Library at once (drag and drop on desktop)
 - Reads each photo's **EXIF GPS location and capture time** in your browser and orders the stops by time
@@ -23,6 +24,7 @@ Pick multiple photos and turn their locations into one Google Maps route. No ins
 - Choose walking / driving / transit / cycling, open the route in Google Maps, or copy the link
 - Photos without readable location are listed separately with the reason
 - **Chinese / English** interface toggle
+- **Font size** small / medium / large toggle, remembered
 
 ## 私隱 · Privacy
 
