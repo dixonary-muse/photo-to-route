@@ -40,6 +40,6 @@ Photos are processed only in your own browser — **never uploaded, never stored
 
 ## 技術 · Tech
 
-單一 HTML 檔案，純瀏覽器運行，經 GitHub Pages 發布，冇任何儲存或資料提交。
+檔案結構：`index.html` + `assets/style.css` + `assets/app.js` + `assets/images/`，瀏覽器會平行載入，經 GitHub Pages 發布，純瀏覽器運行。冇任何儲存或資料提交。
 
-A single HTML file running entirely in the browser, hosted on GitHub Pages, with no storage or data submission.
+File structure: `index.html` + `assets/style.css` + `assets/app.js` + `assets/images/`, loaded in parallel by the browser. Hosted on GitHub Pages, running entirely in the browser. No storage or data submission.
