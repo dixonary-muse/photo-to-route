@@ -704,3 +704,37 @@ $("langZh").addEventListener("click", function(){ applyLang("zh"); });
 $("langEn").addEventListener("click", function(){ applyLang("en"); });
 
 applyLang("zh");
+
+/* Font size control: small / medium / large, remembered in localStorage. */
+(function(){
+  var KEY="font-size", sizes=["small","medium","large"];
+  function apply(size){
+    if(sizes.indexOf(size)<0) size="medium";
+    document.documentElement.setAttribute("data-font-size",size);
+    var btns=document.querySelectorAll(".font-size-control button");
+    for(var i=0;i<btns.length;i++)
+      btns[i].setAttribute("aria-pressed",btns[i].getAttribute("data-size")===size?"true":"false");
+    return size;
+  }
+  var saved=null;
+  try{ saved=localStorage.getItem(KEY); }catch(e){}
+  var control=document.createElement("div");
+  control.className="font-size-control";
+  control.setAttribute("role","group");
+  control.setAttribute("aria-label","字體大小 Font size");
+  [["small","小","Small"],["medium","中","Medium"],["large","大","Large"]].forEach(function(item){
+    var b=document.createElement("button");
+    b.type="button";
+    b.textContent=item[1];
+    b.title=item[2];
+    b.setAttribute("data-size",item[0]);
+    b.setAttribute("aria-label","字體"+item[1]+" Font size "+item[2].toLowerCase());
+    b.addEventListener("click",function(){
+      apply(item[0]);
+      try{ localStorage.setItem(KEY,item[0]); }catch(e){}
+    });
+    control.appendChild(b);
+  });
+  document.body.appendChild(control);
+  apply(saved);
+})();
