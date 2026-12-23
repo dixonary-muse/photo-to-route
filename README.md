@@ -47,3 +47,9 @@ Photos are processed only in your own browser — **never uploaded, never stored
 File structure: `index.html` + `assets/style.css` + `assets/app.js` + `assets/images/`, loaded in parallel by the browser. Hosted on GitHub Pages, running entirely in the browser. No storage or data submission.
 
 > Published `assets/app.js` and `assets/style.css` are minified for faster loading. 發布版 JS/CSS 已 minify，載入更快。
+
+## 3D 地貌 · 3D landscape
+
+撳「3D 地貌」可以好似 Relive 咁喺 3D 地形上面睇返成條路線：相片停靠點、海拔剖面、總爬升／下降，仲可以播放飛行路線同**匯出影片**（經分享表儲存或者下載）。3D 地貌只會喺你撳開嗰陣先載入，座標會傳送俾地圖／路線服務（OpenFreeMap、AWS 地形、OSRM）嚟畫地圖同路線，相片本身唔會上載。
+
+Tap "3D landscape" to see the route over 3D terrain, Relive-style: photo stops, elevation profile, total ascent/descent, a flythrough playback, and **video export** (save via the share sheet or download). The 3D view loads only when you open it; coordinates go to map/routing services (OpenFreeMap, AWS terrain, OSRM) to draw the map and route — photos themselves are never uploaded.
