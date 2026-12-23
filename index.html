@@ -2,16 +2,17 @@
 <html lang="zh-Hant-HK">
 <head>
 <meta charset="utf-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; media-src blob:; worker-src 'self' blob:; frame-src https://maps.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org https://s3.amazonaws.com; font-src 'self' data:; connect-src 'self' blob: data: https://tiles.openfreemap.org https://s3.amazonaws.com https://router.project-osrm.org https://routing.openstreetmap.de; media-src blob:; worker-src 'self' blob:; frame-src https://maps.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
 <title>Photo to Route｜相片變路線</title>
-<link rel="preload" href="assets/style.css?v=20261222c" as="style" />
-<link rel="stylesheet" href="assets/style.css?v=20261222c" />
-<link rel="preload" href="assets/app.js?v=20261222c" as="script" />
-<script src="assets/app.js?v=20261222c" defer></script>
+<link rel="preload" href="assets/style.css?v=20261223a" as="style" />
+<link rel="stylesheet" href="assets/style.css?v=20261223a" />
+<link rel="preload" href="assets/app.js?v=20261223a" as="script" />
+<script src="assets/app.js?v=20261223a" defer></script>
+<script src="assets/route3d.js?v=20261223a" defer></script>
 </head>
 <body>
 <div class="wrap">
@@ -119,6 +120,11 @@
           </button>
         </div>
 
+        <div class="view-toggle" role="group" aria-label="Preview view">
+          <button type="button" id="viewMapBtn" aria-pressed="true"></button>
+          <button type="button" id="view3dBtn" aria-pressed="false"></button>
+        </div>
+
         <div class="map-box" id="mapBox">
           <div class="map-empty" id="mapEmpty">
             <svg width="150" height="90" viewBox="0 0 150 90" fill="none" aria-hidden="true">
@@ -128,6 +134,20 @@
             </svg>
             <span class="t" data-i18n="mapEmptyTitle"></span>
             <p data-i18n="mapEmptySub"></p>
+          </div>
+          <div id="map3dWrap" hidden>
+            <div id="map3d"></div>
+            <div class="controls3d">
+              <button type="button" id="play3dBtn" disabled></button>
+              <button type="button" id="exportVideoBtn" disabled></button>
+            </div>
+            <div class="progress3d"><div id="progress3d"></div></div>
+            <p class="status3d" id="status3d" role="status" aria-live="polite"></p>
+            <div id="elevBox" hidden>
+              <div class="elev-head"><span id="elevTitle"></span><span id="elevStats"></span></div>
+              <canvas id="elevCanvas"></canvas>
+            </div>
+            <p class="note3d" id="note3d"></p>
           </div>
           <iframe id="mapFrame" title="Google Maps" loading="lazy" allowfullscreen
                   referrerpolicy="no-referrer-when-downgrade" hidden></iframe>
