@@ -2,17 +2,20 @@
 <html lang="zh-Hant-HK">
 <head>
 <meta charset="utf-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org https://s3.amazonaws.com; font-src 'self' data:; connect-src 'self' blob: data: https://tiles.openfreemap.org https://s3.amazonaws.com https://router.project-osrm.org https://routing.openstreetmap.de; media-src blob:; worker-src 'self' blob:; frame-src https://maps.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org https://s3.amazonaws.com; font-src 'self' data:; connect-src 'self' blob: data: https://tiles.openfreemap.org https://s3.amazonaws.com https://router.project-osrm.org https://routing.openstreetmap.de https://nominatim.openstreetmap.org; media-src blob:; worker-src 'self' blob:; frame-src https://maps.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'self'" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="theme-color" content="#0b7a6e" />
+<link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
 <title>Photo to Route｜相片變路線</title>
-<link rel="preload" href="assets/style.css?v=20261223h" as="style" />
-<link rel="stylesheet" href="assets/style.css?v=20261223h" />
-<link rel="preload" href="assets/app.js?v=20261223h" as="script" />
-<script src="assets/app.js?v=20261223h" defer></script>
-<script src="assets/route3d.js?v=20261223h" defer></script>
+<link rel="preload" href="assets/style.css?v=20261224a" as="style" />
+<link rel="stylesheet" href="assets/style.css?v=20261224a" />
+<link rel="preload" href="assets/app.js?v=20261224a" as="script" />
+<script src="assets/app.js?v=20261224a" defer></script>
+<script src="assets/route3d.js?v=20261224a" defer></script>
 </head>
 <body>
 <div class="wrap">
@@ -20,9 +23,12 @@
   <header class="intro">
     <div class="intro-top">
       <h1 id="appTitle">相片變<span class="route-word">路線</span> Photo to Route</h1>
+      <div class="head-tools">
+      <button type="button" class="help-btn" id="helpBtn"></button>
       <div class="lang-toggle" role="group" aria-label="Language / 語言">
         <button type="button" id="langZh" aria-pressed="true">中文</button>
         <button type="button" id="langEn" aria-pressed="false">English</button>
+      </div>
       </div>
     </div>
     <p data-i18n="intro"></p>
@@ -72,6 +78,10 @@
         </details>
 
         <p class="status" id="status" role="status" aria-live="polite"></p>
+        <div class="tool-row">
+          <button type="button" class="tool" id="gpxImportBtn"></button>
+          <input type="file" id="gpxInput" accept=".gpx,application/gpx+xml,text/xml" hidden>
+        </div>
       </section>
 
       <section class="card card-pad" style="margin-top:18px" id="stopsSection">
@@ -92,6 +102,16 @@
           <p class="sub" data-i18n="skippedSub"></p>
           <div id="skippedList"></div>
         </div>
+      </section>
+      <section class="card card-pad" style="margin-top:18px" id="savedSection">
+        <h2 id="savedTitle"></h2>
+        <p class="sub" id="savedSub"></p>
+        <div class="tool-row">
+          <input type="text" id="saveName" class="text-input">
+          <button type="button" class="tool" id="saveRouteBtn"></button>
+        </div>
+        <div id="savedList"></div>
+        <p class="copy-note" id="savedNote" aria-live="polite"></p>
       </section>
     </div>
 
@@ -141,6 +161,23 @@
               <button type="button" id="play3dBtn" disabled></button>
               <button type="button" id="exportVideoBtn" disabled></button>
             </div>
+            <div class="opts3d">
+              <div class="seg" role="group" id="speedGroup" aria-label="Speed">
+                <button type="button" data-speed="0.5">0.5×</button>
+                <button type="button" data-speed="1" aria-pressed="true">1×</button>
+                <button type="button" data-speed="2">2×</button>
+              </div>
+              <div class="seg" role="group" id="cameraGroup">
+                <button type="button" data-camera="north" aria-pressed="true" id="camNorthBtn"></button>
+                <button type="button" data-camera="follow" id="camFollowBtn"></button>
+              </div>
+              <div class="seg" role="group" id="videoFmtGroup">
+                <button type="button" data-vfmt="landscape" aria-pressed="true" id="vfmtLandBtn"></button>
+                <button type="button" data-vfmt="vertical" id="vfmtVertBtn"></button>
+              </div>
+              <label class="title-toggle"><input type="checkbox" id="videoTitleToggle" checked> <span id="videoTitleLabel"></span></label>
+              <input type="text" id="videoTitleInput" class="text-input">
+            </div>
             <div class="progress3d"><div id="progress3d"></div></div>
             <p class="status3d" id="status3d" role="status" aria-live="polite"></p>
             <div id="elevBox" hidden>
@@ -154,7 +191,12 @@
         </div>
 
         <div class="summary" id="summary" aria-live="polite"></div>
+        <div class="stats-card" id="statsCard" hidden></div>
         <div class="warn" id="waypointWarn" hidden></div>
+        <div class="segments" id="segmentBox" hidden>
+          <p class="sub" id="segmentNote"></p>
+          <div class="tool-row" id="segmentBtns"></div>
+        </div>
 
         <div class="actions">
           <a class="btn-open" id="openBtn" href="#" target="_blank" rel="noopener" aria-disabled="true">
@@ -167,11 +209,35 @@
           <button type="button" class="btn-ghost" id="copyBtn" disabled data-i18n="copyBtn"></button>
           <span class="copy-note" id="copyNote" aria-live="polite"></span>
         </div>
+        <div class="tool-row export-row">
+          <button type="button" class="tool" id="shareLinkBtn" disabled></button>
+          <button type="button" class="tool" id="gpxBtn" disabled>GPX</button>
+          <button type="button" class="tool" id="kmlBtn" disabled>KML</button>
+          <button type="button" class="tool" id="summaryPngBtn" disabled></button>
+        </div>
+        <p class="copy-note" id="exportNote" aria-live="polite"></p>
       </section>
     </div>
   </div>
 
   <footer data-i18n="footer"></footer>
+</div>
+
+<div class="modal-backdrop" id="helpModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-head"><h2 id="helpTitle"></h2>
+    <button type="button" class="icon-btn" id="helpClose" aria-label="Close">✕</button></div>
+    <div class="modal-body" id="helpBody"></div>
+  </div>
+</div>
+<div class="modal-backdrop" id="pickerModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+    <div class="modal-head"><h2 id="pickerTitle"></h2>
+    <button type="button" class="icon-btn" id="pickerClose" aria-label="Close">✕</button></div>
+    <p class="sub" id="pickerHint"></p>
+    <div id="pickerMap"></div>
+    <p class="copy-note" id="pickerNote" aria-live="polite"></p>
+  </div>
 </div>
 
 <div class="sticky-bar" id="stickyBar" hidden>
