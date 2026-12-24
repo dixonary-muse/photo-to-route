@@ -1,0 +1,13 @@
+{
+  "name": "Photo to Route｜相片變路線",
+  "short_name": "Photo to Route",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#0d2b26",
+  "theme_color": "#0b7a6e",
+  "icons": [
+    {"src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
