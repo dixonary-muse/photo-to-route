@@ -1,1 +1,754 @@
-"use strict";function u16(e,n,o){return e.getUint16(n,o)}function u32(e,n,o){return e.getUint32(n,o)}function parseTiff(e,n){var o=new DataView(e);if(n+8>e.byteLength)return null;var r=o.getUint8(n),i=o.getUint8(n+1),a;if(r===73&&i===73)a=!0;else if(r===77&&i===77)a=!1;else return null;if(u16(o,n+2,a)!==42)return null;var s={1:1,2:1,3:2,4:4,5:8,6:1,7:1,8:2,9:4,10:8,11:4,12:8};function d(p){var g={};if(!p)return g;var v=n+p;if(v+2>e.byteLength)return g;for(var c=u16(o,v,a),y=0;y<c;y++){var w=v+2+y*12;if(w+12>e.byteLength)break;var R=u16(o,w,a),B=u16(o,w+2,a),D=u32(o,w+4,a),G=(s[B]||1)*D,N=G<=4?w+8:n+u32(o,w+8,a);g[R]={type:B,count:D,off:N}}return g}function h(p){if(!p)return null;for(var g="",v=0;v<p.count;v++){var c=p.off+v;if(c>=e.byteLength)break;var y=o.getUint8(c);if(y===0)break;g+=String.fromCharCode(y)}return g.trim()||null}function T(p){if(!p)return null;for(var g=[],v=0;v<p.count;v++){var c=p.off+v*8;if(c+8>e.byteLength)return null;var y,w;p.type===10?(y=o.getInt32(c,a),w=o.getInt32(c+4,a)):(y=u32(o,c,a),w=u32(o,c+4,a)),g.push(w===0?0:y/w)}return g}function L(p){return p?p.type===3?u16(o,p.off,a):u32(o,p.off,a):0}var k=d(u32(o,n+4,a)),E={lat:null,lng:null,timeRaw:null},M=d(L(k[34665]));E.timeRaw=h(M[36867])||h(M[36868])||h(k[306]);var l=d(L(k[34853])),b=h(l[1]),f=T(l[2]),m=h(l[3]),P=T(l[4]);function C(p,g,v){if(!p||p.length<3)return null;var c=p[0]+p[1]/60+p[2]/3600;return g&&g.toUpperCase().charAt(0)===v&&(c=-c),c}return E.lat=C(f,b,"S"),E.lng=C(P,m,"W"),E}function findExifInJpeg(e){var n=new DataView(e);if(e.byteLength<4||n.getUint8(0)!==255||n.getUint8(1)!==216)return null;for(var o=2;o+4<=e.byteLength&&n.getUint8(o)===255;){var r=n.getUint8(o+1);if(r===218||r===217)break;if(r>=208&&r<=215){o+=2;continue}var i=n.getUint16(o+2,!1);if(i<2)break;if(r===225&&o+10<=e.byteLength&&n.getUint8(o+4)===69&&n.getUint8(o+5)===120&&n.getUint8(o+6)===105&&n.getUint8(o+7)===102&&n.getUint8(o+8)===0&&n.getUint8(o+9)===0)return parseTiff(e,o+10);o+=2+i}return null}function findExifInPng(e){var n=new DataView(e),o=[137,80,78,71,13,10,26,10];if(e.byteLength<8)return null;for(var r=0;r<8;r++)if(n.getUint8(r)!==o[r])return null;for(var i=8;i+12<=e.byteLength;){var a=n.getUint32(i,!1),s=String.fromCharCode(n.getUint8(i+4),n.getUint8(i+5),n.getUint8(i+6),n.getUint8(i+7));if(s==="eXIf")return parseTiff(e,i+8);if(s==="IEND")break;i+=12+a}return null}function findExifInWebp(e){var n=new DataView(e);function o(d){return String.fromCharCode(n.getUint8(d),n.getUint8(d+1),n.getUint8(d+2),n.getUint8(d+3))}if(e.byteLength<20||o(0)!=="RIFF"||o(8)!=="WEBP")return null;for(var r=12;r+8<=e.byteLength;){var i=o(r),a=n.getUint32(r+4,!0);if(i==="EXIF"){var s=r+8;return s+6<=e.byteLength&&o(s)==="Exif"&&(s+=6),parseTiff(e,s)}r+=8+a+a%2}return null}function findExifInHeif(e){var n=new DataView(e);function o(u){return u+4>e.byteLength?"":String.fromCharCode(n.getUint8(u),n.getUint8(u+1),n.getUint8(u+2),n.getUint8(u+3))}function r(u,U){for(var S=[],x=u;x+8<=U&&x+8<=e.byteLength;){var A=n.getUint32(x,!1),V=o(x+4),I=8;if(A===1?(A=Number(n.getBigUint64(x+8,!1)),I=16):A===0&&(A=U-x),A<I)break;S.push({type:V,start:x,data:x+I,end:Math.min(x+A,e.byteLength)}),x+=A}return S}var i=r(0,e.byteLength),a=i.some(function(u){if(u.type!=="ftyp")return!1;for(var U="",S=u.data;S+4<=u.end;S+=4)U+=o(S)+" ";return/(heic|heix|hevc|heim|heis|hevm|hevs|mif1|mif2|msf1|avif|avis)/.test(U)});if(!a)return null;var s=i.filter(function(u){return u.type==="meta"})[0];if(!s)return null;var d=r(s.data+4,s.end),h=d.filter(function(u){return u.type==="iinf"})[0],T=d.filter(function(u){return u.type==="iloc"})[0],L=d.filter(function(u){return u.type==="idat"})[0];if(!h||!T)return null;var k=null,E=n.getUint8(h.data),M=h.data+4+(E===0?2:4);if(r(M,h.end).forEach(function(u){if(u.type==="infe"){var U=n.getUint8(u.data);if(U>=2&&u.data+12<=u.end){var S=n.getUint16(u.data+4,!1),x=o(u.data+8);x==="Exif"&&(k=S)}}}),k===null)return null;var l=T.data,b=n.getUint8(l);l+=4;var f=n.getUint8(l),m=n.getUint8(l+1);l+=2;var P=f>>4,C=f&15,p=m>>4,g=b===1||b===2?m&15:0,v;b<2?(v=n.getUint16(l,!1),l+=2):(v=n.getUint32(l,!1),l+=4);function c(u){for(var U=0,S=0;S<u;S++)U=U*256+n.getUint8(l++);return U}for(var y=0;y<v;y++){var w=b<2?n.getUint16(l,!1):n.getUint32(l,!1);l+=b<2?2:4;var R=0;(b===1||b===2)&&(R=n.getUint16(l,!1),l+=2),l+=2;var B=c(p),D=n.getUint16(l,!1);l+=2;for(var G=[],N=0;N<D;N++){(b===1||b===2)&&g>0&&c(g);var F=c(P),O=c(C);G.push({off:F,len:O})}if(w===k&&G.length){var H=R===1&&L?L.data:0,W=H+B+G[0].off;return parseExifItem(e,W)}}return null}function parseExifItem(e,n){var o=new DataView(e);if(n+8>e.byteLength)return null;if(o.getUint8(n)===69&&o.getUint8(n+1)===120&&o.getUint8(n+2)===105&&o.getUint8(n+3)===102)return parseTiff(e,n+6);var r=o.getUint32(n,!1),i=n+4+r,a=r<1024?parseTiff(e,i):null;if(a)return a;for(var s=n;s<Math.min(n+128,e.byteLength-4);s++){var d=o.getUint8(s),h=o.getUint8(s+1);if(d===73&&h===73&&o.getUint16(s+2,!0)===42||d===77&&h===77&&o.getUint16(s+2,!1)===42)return parseTiff(e,s)}return null}function parsePhotoExif(e){var n=null;try{n=findExifInJpeg(e)||findExifInHeif(e)||findExifInPng(e)||findExifInWebp(e)||parseTiff(e,0)}catch{n=null}if(!n)return{lat:null,lng:null,timeRaw:null,found:!1};var o=n.lat,r=n.lng;return(o===null||r===null||!isFinite(o)||!isFinite(r)||Math.abs(o)>90||Math.abs(r)>180||o===0&&r===0)&&(o=null,r=null),{lat:o,lng:r,timeRaw:n.timeRaw||null,found:!0}}function parseExifTime(e){if(!e)return null;var n=/^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(e.trim());if(!n)return null;var o=new Date(+n[1],+n[2]-1,+n[3],+n[4],+n[5],+(n[6]||0));return isNaN(o.getTime())?null:o}var MODE_DIRFLG={walking:"w",driving:"d",transit:"r",bicycling:"b"};function coordStr(e){return e.lat.toFixed(6)+","+e.lng.toFixed(6)}function googleMapsUrl(e,n){if(!e.length)return null;if(e.length===1)return"https://www.google.com/maps/search/?api=1&query="+coordStr(e[0]);var o=e;if(e.length>10){o=[];for(var r=0;r<10;r++)o.push(e[Math.round(r*(e.length-1)/9)])}var i="https://www.google.com/maps/dir/?api=1&origin="+encodeURIComponent(coordStr(o[0]))+"&destination="+encodeURIComponent(coordStr(o[o.length-1]));return o.length>2&&(i+="&waypoints="+encodeURIComponent(o.slice(1,-1).map(coordStr).join("|"))),i+="&travelmode="+n,i}function googleEmbedUrl(e,n){if(!e.length)return null;if(e.length===1)return"https://maps.google.com/maps?q="+coordStr(e[0])+"&z=16&output=embed";var o=e.slice(1).map(coordStr).join("+to:");return"https://maps.google.com/maps?saddr="+coordStr(e[0])+"&daddr="+o+"&dirflg="+(MODE_DIRFLG[n]||"w")+"&output=embed"}function haversineKm(e,n){var o=6371,r=Math.PI/180,i=(n.lat-e.lat)*r,a=(n.lng-e.lng)*r,s=Math.sin(i/2)*Math.sin(i/2)+Math.cos(e.lat*r)*Math.cos(n.lat*r)*Math.sin(a/2)*Math.sin(a/2);return 2*o*Math.asin(Math.sqrt(s))}var LANG="zh",STR={zh:{docTitle:"Photo to Route｜相片變路線",appTitle:'相片變<span class="route-word">路線</span> Photo to Route',intro:"揀幾張相，自動讀出每張相入面嘅 GPS 位置，按拍攝時間排好，砌成一條 Google Maps 路線。",step1:"揀相（可揀多張）",step2:"檢查次序",step3:"預覽路線、開 Google Maps",pickTitle:"揀相",pickSub:"喺 iPhone 會開 Photo Library（相簿）；電腦可以拖放相片入嚟。支援 JPEG、HEIC、PNG、WebP。",dropTitle:"撳呢度揀相",dropMore:"再加相",dropSmall:"可以一次過揀多張相",privacy:"<strong>相片唔會上載，唔會儲存任何資料。</strong>讀取位置（EXIF）全部喺你部裝置嘅瀏覽器入面做，重新整理頁面就會清除；只有砌好路線之後，座標會傳送俾 Google Maps 載入預覽地圖。",tipsTitle:"啲相讀唔到位置？睇吓呢度",tip1:"相片本身要有 GPS 資料：影相嗰陣要開咗「位置服務」，而且相機 App 要有位置權限（設定 → 私隱與保安 → 位置服務 → 相機）。",tip2:"喺 iPhone 揀相嗰陣，如果見到「選項」，記得開返「位置」，唔好俾系統移除位置資料。",tip3:"經 WhatsApp、社交平台下載返嚟嘅相，通常已經俾人洗走咗位置資料，讀唔到係正常。",tip4:"截圖一般冇 GPS 位置。",stopsTitle:"路線停靠點",stopsTitleN:function(e){return"路線停靠點（"+e+" 個）"},sortBtn:"按拍攝時間排",reverseBtn:"掉轉路線",clearBtn:"清除全部",stopsSub:"預設按拍攝時間排次序；用 ↑ ↓ 可以自己調，✕ 移除嗰張相。",stopsEmpty:"未揀相。揀咗之後，每張有位置嘅相會變成路線上面一個停靠點。",skippedTitle:"冇加入路線嘅相",skippedSub:"以下相片讀唔到位置，所以冇放入路線：",previewTitle:"路線預覽",previewSub:"Google Maps 即時預覽，改次序或者交通方式會即刻更新。",modesLabel:"交通方式",modeWalking:"步行",modeDriving:"揸車",modeTransit:"公共交通",modeBicycling:"踩單車",mapEmptyTitle:"地圖預覽會喺呢度出現",mapEmptySub:"揀咗有 GPS 位置嘅相之後，成條路線會即刻喺度預覽到。",mapFrameTitle:"Google Maps 路線預覽",openRoute:"喺 Google Maps 開啟路線",openPlace:"喺 Google Maps 開啟呢個位置",copyBtn:"複製路線連結",copied:"已複製連結 ✓",footer:"路線由 Google Maps 計算；實際路程同時間以 Google Maps 顯示為準。",pickerLabel:"揀相",stopsLabel:"路線停靠點",previewLabel:"路線預覽",reading:function(e){return"讀緊 "+e+" 張相嘅位置資料…"},addedBoth:function(e,n){return"加咗 "+e+" 個停靠點；有 "+n+" 張相讀唔到位置（見下面）。"},added:function(e){return"加咗 "+e+" 個停靠點，路線已經砌好。"},addedNone:"呢批相全部讀唔到位置資料，未能砌路線。",photoName:"相片",noPreview:"預覽唔到",rolePlace:"位置",roleStart:"起點",roleEnd:"終點",roleVia:"途經",takenAt:function(e){return"拍攝："+e},noTime:"冇拍攝時間資料",moveUp:"上移",moveDown:"下移",removePhoto:"移除呢張相",skipNoGps:"相片入面冇 GPS 位置資料",skipNoExif:"讀唔到 EXIF 資料（可能係格式唔支援，或者位置俾人移除咗）",sumOne:"<span><b>1</b> 個位置</span>",sumStops:function(e){return"<span><b>"+e+"</b> 個停靠點</span>"},sumDist:function(e){return"<span>停靠點之間直線距離合共約 <b>"+e+"</b>（實際路程以 Google Maps 為準）</span>"},metres:function(e){return e+" 米"},km:function(e){return e+" 公里"},sumSpan:function(e){return"<span>相片時間跨度約 <b>"+e+"</b></span>"},hoursMins:function(e,n){return e+" 小時 "+n+" 分鐘"},mins:function(e){return e+" 分鐘"},waypointWarn:function(e){return"留意：Google Maps 路線連結最多支援起點、終點加 8 個途經點（合共 10 個）。你而家有 "+e+" 個停靠點，開 Google Maps 嗰陣會自動抽樣 10 個停靠點（包括起點同終點），避免 Google Maps 載入唔到；app 入面預覽同 3D 路線仍然包含全部停靠點。"}},en:{docTitle:"Photo to Route",appTitle:'Photo to <span class="route-word">Route</span>',intro:"Pick a few photos and the app reads the GPS location inside each one, orders them by capture time, and builds a Google Maps route.",step1:"Pick photos (multiple OK)",step2:"Check the order",step3:"Preview the route, open Google Maps",pickTitle:"Pick photos",pickSub:"On iPhone this opens your Photo Library; on a computer you can also drag and drop photos here. JPEG, HEIC, PNG and WebP are supported.",dropTitle:"Tap here to pick photos",dropMore:"Add more photos",dropSmall:"You can select multiple photos at once",privacy:"<strong>Photos are never uploaded, and nothing is stored.</strong> Location data (EXIF) is read entirely in your device's browser and is cleared when you refresh the page; only after the route is built are the coordinates sent to Google Maps to load the preview map.",tipsTitle:"Photos with no readable location? Read this",tip1:"The photo itself needs GPS data: Location Services must have been on when you took it, and the Camera app needs location permission (Settings → Privacy & Security → Location Services → Camera).",tip2:"On iPhone, if you see “Options” while picking photos, make sure “Location” is turned on so the system does not strip the location data.",tip3:"Photos downloaded via WhatsApp or social platforms have usually had their location data removed, so it is normal that nothing can be read from them.",tip4:"Screenshots generally have no GPS location.",stopsTitle:"Route stops",stopsTitleN:function(e){return"Route stops ("+e+")"},sortBtn:"Sort by capture time",reverseBtn:"Reverse route",clearBtn:"Clear all",stopsSub:"Ordered by capture time by default; use ↑ ↓ to adjust, ✕ to remove a photo.",stopsEmpty:"No photos picked yet. Once you pick some, each photo with a location becomes a stop on the route.",skippedTitle:"Photos not added to the route",skippedSub:"No location could be read from these photos, so they were left out of the route:",previewTitle:"Route preview",previewSub:"Live Google Maps preview — changing the order or travel mode updates it instantly.",modesLabel:"Travel mode",modeWalking:"Walking",modeDriving:"Driving",modeTransit:"Transit",modeBicycling:"Cycling",mapEmptyTitle:"The map preview will appear here",mapEmptySub:"Once you pick photos with GPS locations, the whole route will preview here right away.",mapFrameTitle:"Google Maps route preview",openRoute:"Open route in Google Maps",openPlace:"Open this place in Google Maps",copyBtn:"Copy route link",copied:"Link copied ✓",footer:"The route is calculated by Google Maps; actual distance and time are as shown in Google Maps.",pickerLabel:"Pick photos",stopsLabel:"Route stops",previewLabel:"Route preview",reading:function(e){return"Reading location data from "+e+(e===1?" photo…":" photos…")},addedBoth:function(e,n){return"Added "+e+(e===1?" stop":" stops")+"; "+n+(n===1?" photo":" photos")+" had no readable location (see below)."},added:function(e){return"Added "+e+(e===1?" stop":" stops")+" — your route is ready."},addedNone:"No location data could be read from any of these photos, so no route could be built.",photoName:"Photo",noPreview:"No preview",rolePlace:"Location",roleStart:"Start",roleEnd:"End",roleVia:"Via",takenAt:function(e){return"Taken: "+e},noTime:"No capture time data",moveUp:"Move up",moveDown:"Move down",removePhoto:"Remove this photo",skipNoGps:"No GPS location data in this photo",skipNoExif:"Could not read EXIF data (unsupported format, or the location was removed)",sumOne:"<span><b>1</b> location</span>",sumStops:function(e){return"<span><b>"+e+"</b> stops</span>"},sumDist:function(e){return"<span>Straight-line distance between stops totals about <b>"+e+"</b> (actual route distance per Google Maps)</span>"},metres:function(e){return e+" m"},km:function(e){return e+" km"},sumSpan:function(e){return"<span>Photos span about <b>"+e+"</b></span>"},hoursMins:function(e,n){return e+" h "+n+" min"},mins:function(e){return e+" min"},waypointWarn:function(e){return"Note: a Google Maps directions link supports at most a start, an end and 8 waypoints (10 stops in total). You currently have "+e+" stops, so the Google Maps link automatically samples 10 stops (including start and end) to avoid Google Maps failing to load; the in-app preview and 3D route still include every stop."}}};function t(e){return STR[LANG][e]}var state={stops:[],skipped:[],mode:"walking",seq:0,status:null},$=function(e){return document.getElementById(e)},fileInput=$("fileInput"),dropBtn=$("dropBtn"),statusEl=$("status");dropBtn.addEventListener("click",function(){fileInput.click()}),fileInput.addEventListener("change",function(){fileInput.files&&fileInput.files.length&&handleFiles(Array.prototype.slice.call(fileInput.files)),fileInput.value=""}),["dragenter","dragover"].forEach(function(e){dropBtn.addEventListener(e,function(n){n.preventDefault(),dropBtn.classList.add("drag")})}),["dragleave","drop"].forEach(function(e){dropBtn.addEventListener(e,function(n){n.preventDefault(),dropBtn.classList.remove("drag")})}),dropBtn.addEventListener("drop",function(e){var n=Array.prototype.slice.call(e.dataTransfer.files||[]).filter(function(o){return/^image\//.test(o.type)||/\.(heic|heif)$/i.test(o.name)});n.length&&handleFiles(n)});function setStatus(e,n,o){state.status=e?{key:e,a:n,b:o}:null,paintStatus()}function paintStatus(){if(!state.status){statusEl.textContent="";return}var e=t(state.status.key);statusEl.textContent=typeof e=="function"?e(state.status.a,state.status.b):e}function handleFiles(e){setStatus("reading",e.length);var n=[],o=Promise.resolve();e.forEach(function(r){o=o.then(function(){return r.arrayBuffer().then(function(i){var a=parsePhotoExif(i);n.push({id:++state.seq,name:r.name||t("photoName"),url:URL.createObjectURL(r),lat:a.lat,lng:a.lng,time:parseExifTime(a.timeRaw),found:a.found})}).catch(function(){n.push({id:++state.seq,name:r.name||t("photoName"),url:URL.createObjectURL(r),lat:null,lng:null,time:null,found:!1})})})}),o.then(function(){var r=n.filter(function(a){return a.lat!==null}),i=n.filter(function(a){return a.lat===null});r.sort(function(a,s){return a.time&&s.time?a.time-s.time:a.time?-1:s.time?1:a.id-s.id}),state.stops=state.stops.concat(r),state.skipped=state.skipped.concat(i),r.length&&i.length?setStatus("addedBoth",r.length,i.length):r.length?setStatus("added",r.length):setStatus("addedNone"),render()})}function fmtTime(e){if(!e)return null;function n(o){return(o<10?"0":"")+o}return e.getFullYear()+"-"+n(e.getMonth()+1)+"-"+n(e.getDate())+" "+n(e.getHours())+":"+n(e.getMinutes())}function thumbHtml(e,n){var o=n?'<span class="pin-num"><span>'+n+"</span></span>":"";return'<span class="thumb">'+o+'<img src="'+e.url+'" alt="'+escapeHtml(e.name)+`" onerror="this.outerHTML='<span class=&quot;noimg&quot;>`+escapeHtml(t("noPreview"))+`</span>'"></span>`}function escapeHtml(e){return String(e).replace(/[&<>"']/g,function(n){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[n]})}function render(){var e=state.stops,n=e.length;$("stopsEmpty").hidden=n>0,$("stopsTitle").textContent=n?t("stopsTitleN")(n):t("stopsTitle"),$("sortBtn").disabled=n<2,$("reverseBtn").disabled=n<2,$("clearBtn").disabled=!(n||state.skipped.length),$("dropTitle").textContent=n||state.skipped.length?t("dropMore"):t("dropTitle"),$("stopsList").innerHTML=e.map(function(f,m){var P=n===1?t("rolePlace"):m===0?t("roleStart"):m===n-1?t("roleEnd"):t("roleVia"),C=m===n-1&&n>1?"role end":"role",p=fmtTime(f.time);return'<li class="stop">'+thumbHtml(f,m+1)+'<div class="stop-info"><div class="stop-top"><span class="'+C+'">'+P+'</span><span class="fname">'+escapeHtml(f.name)+'</span></div><div class="coords">'+f.lat.toFixed(6)+", "+f.lng.toFixed(6)+"</div>"+(p?'<div class="when">'+escapeHtml(t("takenAt")(p))+"</div>":'<div class="when">'+escapeHtml(t("noTime"))+"</div>")+'</div><div class="stop-btns"><button type="button" class="icon-btn" data-act="up" data-i="'+m+'" aria-label="'+escapeHtml(t("moveUp"))+'" '+(m===0?"disabled":"")+'>↑</button><button type="button" class="icon-btn" data-act="down" data-i="'+m+'" aria-label="'+escapeHtml(t("moveDown"))+'" '+(m===n-1?"disabled":"")+'>↓</button><button type="button" class="icon-btn remove" data-act="remove" data-i="'+m+'" aria-label="'+escapeHtml(t("removePhoto"))+'">✕</button></div></li>'}).join(""),$("skippedBox").hidden=state.skipped.length===0,$("skippedList").innerHTML=state.skipped.map(function(f,m){var P=f.found?t("skipNoGps"):t("skipNoExif");return'<div class="skip-item">'+thumbHtml(f,0)+'<div class="stop-info"><div class="fname">'+escapeHtml(f.name)+'</div><div class="skip-reason">'+P+'</div></div><button type="button" class="icon-btn remove" data-skip-remove="'+m+'" aria-label="'+escapeHtml(t("removePhoto"))+'">✕</button></div>'}).join("");var o=$("mapFrame"),r=$("mapEmpty"),i=!$("map3dWrap").hidden,a=googleEmbedUrl(e,state.mode),s=googleMapsUrl(e,state.mode);a?(o.getAttribute("src")!==a&&o.setAttribute("src",a),o.hidden=i,r.hidden=!0):(o.hidden=!0,o.removeAttribute("src"),r.hidden=i);var d=$("openBtn"),h=$("stickyBar"),T=$("stickyOpenBtn");s?(d.href=s,d.removeAttribute("aria-disabled"),T.href=s,h.hidden=!1,document.body.classList.add("has-sticky"),$("openBtnText").textContent=t(n===1?"openPlace":"openRoute"),T.textContent=$("openBtnText").textContent):(d.href="#",d.setAttribute("aria-disabled","true"),h.hidden=!0,document.body.classList.remove("has-sticky"),$("openBtnText").textContent=t("openRoute"),T.textContent=t("openRoute")),$("copyBtn").disabled=!s;var L=[];if(n===1&&L.push(t("sumOne")),n>=2){for(var k=0,E=1;E<n;E++)k+=haversineKm(e[E-1],e[E]);L.push(t("sumStops")(n)),L.push(t("sumDist")(k<1?t("metres")(Math.round(k*1e3)):t("km")(k.toFixed(1))))}var M=e.filter(function(f){return f.time}).map(function(f){return f.time});if(M.length>=2){var l=Math.round((Math.max.apply(null,M)-Math.min.apply(null,M))/6e4);l>0&&L.push(t("sumSpan")(l>=60?t("hoursMins")(Math.floor(l/60),l%60):t("mins")(l)))}$("summary").innerHTML=L.join("");var b=$("waypointWarn");n>10?(b.hidden=!1,b.textContent=t("waypointWarn")(n)):b.hidden=!0}$("stopsList").addEventListener("click",function(e){var n=e.target.closest("button[data-act]");if(n){var o=+n.getAttribute("data-i"),r=n.getAttribute("data-act");if(r==="remove")URL.revokeObjectURL(state.stops[o].url),state.stops.splice(o,1);else if(r==="up"&&o>0){var i=state.stops[o-1];state.stops[o-1]=state.stops[o],state.stops[o]=i}else if(r==="down"&&o<state.stops.length-1){var a=state.stops[o+1];state.stops[o+1]=state.stops[o],state.stops[o]=a}render()}}),$("skippedList").addEventListener("click",function(e){var n=e.target.closest("button[data-skip-remove]");if(n){var o=+n.getAttribute("data-skip-remove");URL.revokeObjectURL(state.skipped[o].url),state.skipped.splice(o,1),render()}}),$("sortBtn").addEventListener("click",function(){state.stops.sort(function(e,n){return e.time&&n.time?e.time-n.time:e.time?-1:n.time?1:e.id-n.id}),render()}),$("reverseBtn").addEventListener("click",function(){state.stops.reverse(),render()}),$("clearBtn").addEventListener("click",function(){state.stops.concat(state.skipped).forEach(function(e){URL.revokeObjectURL(e.url)}),state.stops=[],state.skipped=[],setStatus(null),render()}),Array.prototype.forEach.call(document.querySelectorAll(".modes button"),function(e){e.addEventListener("click",function(){state.mode=e.getAttribute("data-mode"),Array.prototype.forEach.call(document.querySelectorAll(".modes button"),function(n){n.setAttribute("aria-pressed",n===e?"true":"false")}),render()})}),$("copyBtn").addEventListener("click",function(){var e=googleMapsUrl(state.stops,state.mode);if(!e)return;function n(){$("copyNote").textContent=t("copied"),setTimeout(function(){$("copyNote").textContent=""},2500)}navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(e).then(n,function(){fallbackCopy(e,n)}):fallbackCopy(e,n)});function fallbackCopy(e,n){var o=document.createElement("textarea");o.value=e,o.style.position="fixed",o.style.opacity="0",document.body.appendChild(o),o.select();try{document.execCommand("copy"),n()}catch{$("copyNote").textContent=e}document.body.removeChild(o)}function applyLang(e){LANG=e,document.documentElement.lang=e==="en"?"en":"zh-Hant-HK",document.title=t("docTitle"),$("appTitle").innerHTML=t("appTitle"),$("privacyText").innerHTML=t("privacy"),Array.prototype.forEach.call(document.querySelectorAll("[data-i18n]"),function(n){n.textContent=t(n.getAttribute("data-i18n"))}),$("pickerSection").setAttribute("aria-label",t("pickerLabel")),$("stopsSection").setAttribute("aria-label",t("stopsLabel")),$("previewSection").setAttribute("aria-label",t("previewLabel")),$("modesGroup").setAttribute("aria-label",t("modesLabel")),$("mapFrame").title=t("mapFrameTitle"),$("langZh").setAttribute("aria-pressed",e==="zh"?"true":"false"),$("langEn").setAttribute("aria-pressed",e==="en"?"true":"false"),$("copyNote").textContent="",paintStatus(),render()}$("langZh").addEventListener("click",function(){applyLang("zh")}),$("langEn").addEventListener("click",function(){applyLang("en")}),window.PhotoRoute={getStops:function(){return state.stops},getMode:function(){return state.mode},render};var _render=render;render=function(){_render(),document.dispatchEvent(new Event("photoroute:render"))},applyLang("zh"),(function(){var e="font-size",n=["small","medium","large"];function o(a){n.indexOf(a)<0&&(a="medium"),document.documentElement.setAttribute("data-font-size",a);for(var s=document.querySelectorAll(".font-size-control button"),d=0;d<s.length;d++)s[d].setAttribute("aria-pressed",s[d].getAttribute("data-size")===a?"true":"false");return a}var r=null;try{r=localStorage.getItem(e)}catch{}var i=document.createElement("div");i.className="font-size-control",i.setAttribute("role","group"),i.setAttribute("aria-label","字體大小 Font size"),[["small","小","Small"],["medium","中","Medium"],["large","大","Large"]].forEach(function(a){var s=document.createElement("button");s.type="button",s.textContent=a[1],s.title=a[2],s.setAttribute("data-size",a[0]),s.setAttribute("aria-label","字體"+a[1]+" Font size "+a[2].toLowerCase()),s.addEventListener("click",function(){o(a[0]);try{localStorage.setItem(e,a[0])}catch{}}),i.appendChild(s)}),document.body.appendChild(i),o(r)})();
+"use strict";
+/* ================= PURE_START (EXIF parsing + URL building; unit-tested) ================= */
+
+function u16(dv, off, le){ return dv.getUint16(off, le); }
+function u32(dv, off, le){ return dv.getUint32(off, le); }
+
+/* Parse a TIFF block (the payload of EXIF) starting at `base` in the buffer.
+   Returns {lat, lng, timeRaw} fields that could be found, or null. */
+function parseTiff(buf, base){
+  var dv = new DataView(buf);
+  if (base + 8 > buf.byteLength) return null;
+  var b0 = dv.getUint8(base), b1 = dv.getUint8(base + 1);
+  var le;
+  if (b0 === 0x49 && b1 === 0x49) le = true;        // "II"
+  else if (b0 === 0x4D && b1 === 0x4D) le = false;  // "MM"
+  else return null;
+  if (u16(dv, base + 2, le) !== 42) return null;
+
+  var typeSize = {1:1, 2:1, 3:2, 4:4, 5:8, 6:1, 7:1, 8:2, 9:4, 10:8, 11:4, 12:8};
+
+  function readIFD(offset){
+    var entries = {};
+    if (!offset) return entries;
+    var start = base + offset;
+    if (start + 2 > buf.byteLength) return entries;
+    var count = u16(dv, start, le);
+    for (var i = 0; i < count; i++){
+      var e = start + 2 + i * 12;
+      if (e + 12 > buf.byteLength) break;
+      var tag = u16(dv, e, le), type = u16(dv, e + 2, le), num = u32(dv, e + 4, le);
+      var size = (typeSize[type] || 1) * num;
+      var valOff = size <= 4 ? e + 8 : base + u32(dv, e + 8, le);
+      entries[tag] = {type: type, count: num, off: valOff};
+    }
+    return entries;
+  }
+  function ascii(entry){
+    if (!entry) return null;
+    var s = "";
+    for (var i = 0; i < entry.count; i++){
+      var p = entry.off + i;
+      if (p >= buf.byteLength) break;
+      var c = dv.getUint8(p);
+      if (c === 0) break;
+      s += String.fromCharCode(c);
+    }
+    return s.trim() || null;
+  }
+  function rationals(entry){
+    if (!entry) return null;
+    var out = [];
+    for (var i = 0; i < entry.count; i++){
+      var p = entry.off + i * 8;
+      if (p + 8 > buf.byteLength) return null;
+      var num, den;
+      if (entry.type === 10){ num = dv.getInt32(p, le); den = dv.getInt32(p + 4, le); }
+      else { num = u32(dv, p, le); den = u32(dv, p + 4, le); }
+      out.push(den === 0 ? 0 : num / den);
+    }
+    return out;
+  }
+  function pointer(entry){
+    if (!entry) return 0;
+    if (entry.type === 3) return u16(dv, entry.off, le);
+    return u32(dv, entry.off, le);
+  }
+
+  var ifd0 = readIFD(u32(dv, base + 4, le));
+  var result = {lat: null, lng: null, timeRaw: null};
+
+  var exif = readIFD(pointer(ifd0[0x8769]));
+  result.timeRaw = ascii(exif[0x9003]) || ascii(exif[0x9004]) || ascii(ifd0[0x0132]);
+
+  var gps = readIFD(pointer(ifd0[0x8825]));
+  var latRef = ascii(gps[1]), latVals = rationals(gps[2]);
+  var lngRef = ascii(gps[3]), lngVals = rationals(gps[4]);
+  function dms(vals, ref, negRef){
+    if (!vals || vals.length < 3) return null;
+    var v = vals[0] + vals[1] / 60 + vals[2] / 3600;
+    if (ref && ref.toUpperCase().charAt(0) === negRef) v = -v;
+    return v;
+  }
+  result.lat = dms(latVals, latRef, "S");
+  result.lng = dms(lngVals, lngRef, "W");
+  return result;
+}
+
+function findExifInJpeg(buf){
+  var dv = new DataView(buf);
+  if (buf.byteLength < 4 || dv.getUint8(0) !== 0xFF || dv.getUint8(1) !== 0xD8) return null;
+  var off = 2;
+  while (off + 4 <= buf.byteLength){
+    if (dv.getUint8(off) !== 0xFF) break;
+    var marker = dv.getUint8(off + 1);
+    if (marker === 0xDA || marker === 0xD9) break;          // SOS / EOI
+    if (marker >= 0xD0 && marker <= 0xD7){ off += 2; continue; }
+    var len = dv.getUint16(off + 2, false);
+    if (len < 2) break;
+    if (marker === 0xE1 && off + 10 <= buf.byteLength &&
+        dv.getUint8(off+4)===0x45 && dv.getUint8(off+5)===0x78 &&   // "Exif\0\0"
+        dv.getUint8(off+6)===0x69 && dv.getUint8(off+7)===0x66 &&
+        dv.getUint8(off+8)===0 && dv.getUint8(off+9)===0){
+      return parseTiff(buf, off + 10);
+    }
+    off += 2 + len;
+  }
+  return null;
+}
+
+function findExifInPng(buf){
+  var dv = new DataView(buf);
+  var sig = [0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A];
+  if (buf.byteLength < 8) return null;
+  for (var i = 0; i < 8; i++) if (dv.getUint8(i) !== sig[i]) return null;
+  var off = 8;
+  while (off + 12 <= buf.byteLength){
+    var len = dv.getUint32(off, false);
+    var type = String.fromCharCode(dv.getUint8(off+4), dv.getUint8(off+5), dv.getUint8(off+6), dv.getUint8(off+7));
+    if (type === "eXIf") return parseTiff(buf, off + 8);
+    if (type === "IEND") break;
+    off += 12 + len;
+  }
+  return null;
+}
+
+function findExifInWebp(buf){
+  var dv = new DataView(buf);
+  function tag(o){ return String.fromCharCode(dv.getUint8(o),dv.getUint8(o+1),dv.getUint8(o+2),dv.getUint8(o+3)); }
+  if (buf.byteLength < 20 || tag(0) !== "RIFF" || tag(8) !== "WEBP") return null;
+  var off = 12;
+  while (off + 8 <= buf.byteLength){
+    var type = tag(off), len = dv.getUint32(off + 4, true);
+    if (type === "EXIF"){
+      var start = off + 8;
+      // Some writers prefix "Exif\0\0"; TIFF normally starts directly.
+      if (start + 6 <= buf.byteLength && tag(start) === "Exif") start += 6;
+      return parseTiff(buf, start);
+    }
+    off += 8 + len + (len % 2);
+  }
+  return null;
+}
+
+/* HEIC/HEIF (ISO-BMFF): locate the 'Exif' item via meta > iinf + iloc. */
+function findExifInHeif(buf){
+  var dv = new DataView(buf);
+  function tag(o){
+    if (o + 4 > buf.byteLength) return "";
+    return String.fromCharCode(dv.getUint8(o),dv.getUint8(o+1),dv.getUint8(o+2),dv.getUint8(o+3));
+  }
+  function boxes(start, end){
+    var out = [], off = start;
+    while (off + 8 <= end && off + 8 <= buf.byteLength){
+      var size = dv.getUint32(off, false), type = tag(off + 4), header = 8;
+      if (size === 1){ size = Number(dv.getBigUint64(off + 8, false)); header = 16; }
+      else if (size === 0){ size = end - off; }
+      if (size < header) break;
+      out.push({type: type, start: off, data: off + header, end: Math.min(off + size, buf.byteLength)});
+      off += size;
+    }
+    return out;
+  }
+  var top = boxes(0, buf.byteLength);
+  var isHeif = top.some(function(b){
+    if (b.type !== "ftyp") return false;
+    var brands = "";
+    for (var i = b.data; i + 4 <= b.end; i += 4) brands += tag(i) + " ";
+    return /(heic|heix|hevc|heim|heis|hevm|hevs|mif1|mif2|msf1|avif|avis)/.test(brands);
+  });
+  if (!isHeif) return null;
+  var meta = top.filter(function(b){ return b.type === "meta"; })[0];
+  if (!meta) return null;
+  var children = boxes(meta.data + 4, meta.end); // meta is a FullBox
+  var iinf = children.filter(function(b){ return b.type === "iinf"; })[0];
+  var iloc = children.filter(function(b){ return b.type === "iloc"; })[0];
+  var idat = children.filter(function(b){ return b.type === "idat"; })[0];
+  if (!iinf || !iloc) return null;
+
+  var exifItemId = null;
+  var iinfVer = dv.getUint8(iinf.data);
+  var infeStart = iinf.data + 4 + (iinfVer === 0 ? 2 : 4);
+  boxes(infeStart, iinf.end).forEach(function(b){
+    if (b.type !== "infe") return;
+    var ver = dv.getUint8(b.data);
+    if (ver >= 2 && b.data + 12 <= b.end){
+      var id = dv.getUint16(b.data + 4, false);
+      var itemType = tag(b.data + 8);
+      if (itemType === "Exif") exifItemId = id;
+    }
+  });
+  if (exifItemId === null) return null;
+
+  // Parse iloc to find where that item's bytes live.
+  var p = iloc.data;
+  var ilocVer = dv.getUint8(p); p += 4;
+  var bA = dv.getUint8(p), bB = dv.getUint8(p + 1); p += 2;
+  var offsetSize = bA >> 4, lengthSize = bA & 15;
+  var baseOffsetSize = bB >> 4, indexSize = (ilocVer === 1 || ilocVer === 2) ? (bB & 15) : 0;
+  var itemCount;
+  if (ilocVer < 2){ itemCount = dv.getUint16(p, false); p += 2; }
+  else { itemCount = dv.getUint32(p, false); p += 4; }
+  function readUint(n){
+    var v = 0;
+    for (var i = 0; i < n; i++) v = v * 256 + dv.getUint8(p++);
+    return v;
+  }
+  for (var i = 0; i < itemCount; i++){
+    var itemId = ilocVer < 2 ? dv.getUint16(p, false) : dv.getUint32(p, false);
+    p += ilocVer < 2 ? 2 : 4;
+    var construction = 0;
+    if (ilocVer === 1 || ilocVer === 2){ construction = dv.getUint16(p, false); p += 2; }
+    p += 2; // data_reference_index
+    var baseOffset = readUint(baseOffsetSize);
+    var extentCount = dv.getUint16(p, false); p += 2;
+    var extents = [];
+    for (var j = 0; j < extentCount; j++){
+      if ((ilocVer === 1 || ilocVer === 2) && indexSize > 0) readUint(indexSize);
+      var eOff = readUint(offsetSize), eLen = readUint(lengthSize);
+      extents.push({off: eOff, len: eLen});
+    }
+    if (itemId === exifItemId && extents.length){
+      var origin = construction === 1 && idat ? idat.data : 0;
+      var start = origin + baseOffset + extents[0].off;
+      return parseExifItem(buf, start);
+    }
+  }
+  return null;
+}
+
+/* Exif item payload: 4-byte offset to the TIFF header (or "Exif\0\0" prefix). */
+function parseExifItem(buf, start){
+  var dv = new DataView(buf);
+  if (start + 8 > buf.byteLength) return null;
+  if (dv.getUint8(start)===0x45 && dv.getUint8(start+1)===0x78 &&
+      dv.getUint8(start+2)===0x69 && dv.getUint8(start+3)===0x66){
+    return parseTiff(buf, start + 6);
+  }
+  var skip = dv.getUint32(start, false);
+  var tiffAt = start + 4 + skip;
+  var r = (skip < 1024) ? parseTiff(buf, tiffAt) : null;
+  if (r) return r;
+  // Fallback: scan a small window for a TIFF header.
+  for (var i = start; i < Math.min(start + 128, buf.byteLength - 4); i++){
+    var a = dv.getUint8(i), b = dv.getUint8(i + 1);
+    if ((a === 0x49 && b === 0x49 && dv.getUint16(i + 2, true) === 42) ||
+        (a === 0x4D && b === 0x4D && dv.getUint16(i + 2, false) === 42)){
+      return parseTiff(buf, i);
+    }
+  }
+  return null;
+}
+
+/* Main entry: ArrayBuffer -> {lat, lng, timeRaw, found} ; found=false when no EXIF at all. */
+function parsePhotoExif(buf){
+  var r = null;
+  try {
+    r = findExifInJpeg(buf) || findExifInHeif(buf) || findExifInPng(buf) || findExifInWebp(buf) || parseTiff(buf, 0);
+  } catch (e) { r = null; }
+  if (!r) return {lat: null, lng: null, timeRaw: null, found: false};
+  var lat = r.lat, lng = r.lng;
+  if (lat === null || lng === null || !isFinite(lat) || !isFinite(lng) ||
+      Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)){
+    lat = null; lng = null;
+  }
+  return {lat: lat, lng: lng, timeRaw: r.timeRaw || null, found: true};
+}
+
+/* "2026:12:20 18:30:05" -> Date (local) or null */
+function parseExifTime(raw){
+  if (!raw) return null;
+  var m = /^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(raw.trim());
+  if (!m) return null;
+  var d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+  return isNaN(d.getTime()) ? null : d;
+}
+
+var MODE_DIRFLG = {walking: "w", driving: "d", transit: "r", bicycling: "b"};
+
+function coordStr(p){ return p.lat.toFixed(6) + "," + p.lng.toFixed(6); }
+
+/* Official Google Maps directions URL (api=1). Single stop -> search URL. */
+function googleMapsUrl(stops, mode){
+  if (!stops.length) return null;
+  if (stops.length === 1){
+    return "https://www.google.com/maps/search/?api=1&query=" + coordStr(stops[0]);
+  }
+  var pts = stops;
+  if (stops.length > 10){
+    pts = [];
+    for (var i = 0; i < 10; i++) pts.push(stops[Math.round(i * (stops.length - 1) / 9)]);
+  }
+  var url = "https://www.google.com/maps/dir/?api=1" +
+    "&origin=" + encodeURIComponent(coordStr(pts[0])) +
+    "&destination=" + encodeURIComponent(coordStr(pts[pts.length - 1]));
+  if (pts.length > 2){
+    url += "&waypoints=" + encodeURIComponent(pts.slice(1, -1).map(coordStr).join("|"));
+  }
+  url += "&travelmode=" + mode;
+  return url;
+}
+
+/* Keyless embedded preview of the same route. */
+function googleEmbedUrl(stops, mode){
+  if (!stops.length) return null;
+  if (stops.length === 1){
+    return "https://maps.google.com/maps?q=" + coordStr(stops[0]) + "&z=16&output=embed";
+  }
+  var dest = stops.slice(1).map(coordStr).join("+to:");
+  return "https://maps.google.com/maps?saddr=" + coordStr(stops[0]) +
+         "&daddr=" + dest + "&dirflg=" + (MODE_DIRFLG[mode] || "w") + "&output=embed";
+}
+
+function haversineKm(a, b){
+  var R = 6371, rad = Math.PI / 180;
+  var dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  var s = Math.sin(dLat/2)*Math.sin(dLat/2) +
+          Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLng/2)*Math.sin(dLng/2);
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+/* ================= PURE_END ================= */
+
+
+/* ================= i18n (in-memory only; nothing is stored) ================= */
+var LANG = "zh";
+var STR = {
+  zh: {
+    docTitle: "Photo to Route｜相片變路線",
+    appTitle: '相片變<span class="route-word">路線</span> Photo to Route',
+    intro: "揀幾張相，自動讀出每張相入面嘅 GPS 位置，按拍攝時間排好，砌成一條 Google Maps 路線。",
+    step1: "揀相（可揀多張）", step2: "檢查次序", step3: "預覽路線、開 Google Maps",
+    pickTitle: "揀相",
+    pickSub: "喺 iPhone 會開 Photo Library（相簿）；電腦可以拖放相片入嚟。支援 JPEG、HEIC、PNG、WebP。",
+    dropTitle: "撳呢度揀相", dropMore: "再加相",
+    dropSmall: "可以一次過揀多張相",
+    privacy: "<strong>相片唔會上載，唔會儲存任何資料。</strong>讀取位置（EXIF）全部喺你部裝置嘅瀏覽器入面做，重新整理頁面就會清除；只有砌好路線之後，座標會傳送俾 Google Maps 載入預覽地圖。",
+    tipsTitle: "啲相讀唔到位置？睇吓呢度",
+    tip1: "相片本身要有 GPS 資料：影相嗰陣要開咗「位置服務」，而且相機 App 要有位置權限（設定 → 私隱與保安 → 位置服務 → 相機）。",
+    tip2: "喺 iPhone 揀相嗰陣，如果見到「選項」，記得開返「位置」，唔好俾系統移除位置資料。",
+    tip3: "經 WhatsApp、社交平台下載返嚟嘅相，通常已經俾人洗走咗位置資料，讀唔到係正常。",
+    tip4: "截圖一般冇 GPS 位置。",
+    stopsTitle: "路線停靠點",
+    stopsTitleN: function(n){ return "路線停靠點（" + n + " 個）"; },
+    sortBtn: "按拍攝時間排", reverseBtn: "掉轉路線", clearBtn: "清除全部",
+    stopsSub: "預設按拍攝時間排次序；用 ↑ ↓ 可以自己調，✕ 移除嗰張相。",
+    stopsEmpty: "未揀相。揀咗之後，每張有位置嘅相會變成路線上面一個停靠點。",
+    skippedTitle: "冇加入路線嘅相",
+    skippedSub: "以下相片讀唔到位置，所以冇放入路線：",
+    previewTitle: "路線預覽",
+    previewSub: "Google Maps 即時預覽，改次序或者交通方式會即刻更新。",
+    modesLabel: "交通方式",
+    modeWalking: "步行", modeDriving: "揸車", modeTransit: "公共交通", modeBicycling: "踩單車",
+    mapEmptyTitle: "地圖預覽會喺呢度出現",
+    mapEmptySub: "揀咗有 GPS 位置嘅相之後，成條路線會即刻喺度預覽到。",
+    mapFrameTitle: "Google Maps 路線預覽",
+    openRoute: "喺 Google Maps 開啟路線",
+    openPlace: "喺 Google Maps 開啟呢個位置",
+    copyBtn: "複製路線連結", copied: "已複製連結 ✓",
+    footer: "路線由 Google Maps 計算；實際路程同時間以 Google Maps 顯示為準。",
+    pickerLabel: "揀相", stopsLabel: "路線停靠點", previewLabel: "路線預覽",
+    reading: function(n){ return "讀緊 " + n + " 張相嘅位置資料…"; },
+    addedBoth: function(a,b){ return "加咗 " + a + " 個停靠點；有 " + b + " 張相讀唔到位置（見下面）。"; },
+    added: function(a){ return "加咗 " + a + " 個停靠點，路線已經砌好。"; },
+    addedNone: "呢批相全部讀唔到位置資料，未能砌路線。",
+    photoName: "相片", noPreview: "預覽唔到",
+    rolePlace: "位置", roleStart: "起點", roleEnd: "終點", roleVia: "途經",
+    takenAt: function(t){ return "拍攝：" + t; },
+    noTime: "冇拍攝時間資料",
+    moveUp: "上移", moveDown: "下移", removePhoto: "移除呢張相",
+    skipNoGps: "相片入面冇 GPS 位置資料",
+    skipNoExif: "讀唔到 EXIF 資料（可能係格式唔支援，或者位置俾人移除咗）",
+    sumOne: "<span><b>1</b> 個位置</span>",
+    sumStops: function(n){ return "<span><b>" + n + "</b> 個停靠點</span>"; },
+    sumDist: function(d){ return "<span>停靠點之間直線距離合共約 <b>" + d + "</b>（實際路程以 Google Maps 為準）</span>"; },
+    metres: function(m){ return m + " 米"; }, km: function(k){ return k + " 公里"; },
+    sumSpan: function(d){ return "<span>相片時間跨度約 <b>" + d + "</b></span>"; },
+    hoursMins: function(h,m){ return h + " 小時 " + m + " 分鐘"; },
+    mins: function(m){ return m + " 分鐘"; },
+    waypointWarn: function(n){ return "留意：Google Maps 路線連結最多支援起點、終點加 8 個途經點（合共 10 個）。你而家有 " + n + " 個停靠點，開 Google Maps 嗰陣會自動抽樣 10 個停靠點（包括起點同終點），避免 Google Maps 載入唔到；app 入面預覽同 3D 路線仍然包含全部停靠點。"; }
+  },
+  en: {
+    docTitle: "Photo to Route",
+    appTitle: 'Photo to <span class="route-word">Route</span>',
+    intro: "Pick a few photos and the app reads the GPS location inside each one, orders them by capture time, and builds a Google Maps route.",
+    step1: "Pick photos (multiple OK)", step2: "Check the order", step3: "Preview the route, open Google Maps",
+    pickTitle: "Pick photos",
+    pickSub: "On iPhone this opens your Photo Library; on a computer you can also drag and drop photos here. JPEG, HEIC, PNG and WebP are supported.",
+    dropTitle: "Tap here to pick photos", dropMore: "Add more photos",
+    dropSmall: "You can select multiple photos at once",
+    privacy: "<strong>Photos are never uploaded, and nothing is stored.</strong> Location data (EXIF) is read entirely in your device's browser and is cleared when you refresh the page; only after the route is built are the coordinates sent to Google Maps to load the preview map.",
+    tipsTitle: "Photos with no readable location? Read this",
+    tip1: "The photo itself needs GPS data: Location Services must have been on when you took it, and the Camera app needs location permission (Settings → Privacy & Security → Location Services → Camera).",
+    tip2: "On iPhone, if you see “Options” while picking photos, make sure “Location” is turned on so the system does not strip the location data.",
+    tip3: "Photos downloaded via WhatsApp or social platforms have usually had their location data removed, so it is normal that nothing can be read from them.",
+    tip4: "Screenshots generally have no GPS location.",
+    stopsTitle: "Route stops",
+    stopsTitleN: function(n){ return "Route stops (" + n + ")"; },
+    sortBtn: "Sort by capture time", reverseBtn: "Reverse route", clearBtn: "Clear all",
+    stopsSub: "Ordered by capture time by default; use ↑ ↓ to adjust, ✕ to remove a photo.",
+    stopsEmpty: "No photos picked yet. Once you pick some, each photo with a location becomes a stop on the route.",
+    skippedTitle: "Photos not added to the route",
+    skippedSub: "No location could be read from these photos, so they were left out of the route:",
+    previewTitle: "Route preview",
+    previewSub: "Live Google Maps preview — changing the order or travel mode updates it instantly.",
+    modesLabel: "Travel mode",
+    modeWalking: "Walking", modeDriving: "Driving", modeTransit: "Transit", modeBicycling: "Cycling",
+    mapEmptyTitle: "The map preview will appear here",
+    mapEmptySub: "Once you pick photos with GPS locations, the whole route will preview here right away.",
+    mapFrameTitle: "Google Maps route preview",
+    openRoute: "Open route in Google Maps",
+    openPlace: "Open this place in Google Maps",
+    copyBtn: "Copy route link", copied: "Link copied ✓",
+    footer: "The route is calculated by Google Maps; actual distance and time are as shown in Google Maps.",
+    pickerLabel: "Pick photos", stopsLabel: "Route stops", previewLabel: "Route preview",
+    reading: function(n){ return "Reading location data from " + n + (n === 1 ? " photo…" : " photos…"); },
+    addedBoth: function(a,b){ return "Added " + a + (a === 1 ? " stop" : " stops") + "; " + b + (b === 1 ? " photo" : " photos") + " had no readable location (see below)."; },
+    added: function(a){ return "Added " + a + (a === 1 ? " stop" : " stops") + " — your route is ready."; },
+    addedNone: "No location data could be read from any of these photos, so no route could be built.",
+    photoName: "Photo", noPreview: "No preview",
+    rolePlace: "Location", roleStart: "Start", roleEnd: "End", roleVia: "Via",
+    takenAt: function(t){ return "Taken: " + t; },
+    noTime: "No capture time data",
+    moveUp: "Move up", moveDown: "Move down", removePhoto: "Remove this photo",
+    skipNoGps: "No GPS location data in this photo",
+    skipNoExif: "Could not read EXIF data (unsupported format, or the location was removed)",
+    sumOne: "<span><b>1</b> location</span>",
+    sumStops: function(n){ return "<span><b>" + n + "</b> stops</span>"; },
+    sumDist: function(d){ return "<span>Straight-line distance between stops totals about <b>" + d + "</b> (actual route distance per Google Maps)</span>"; },
+    metres: function(m){ return m + " m"; }, km: function(k){ return k + " km"; },
+    sumSpan: function(d){ return "<span>Photos span about <b>" + d + "</b></span>"; },
+    hoursMins: function(h,m){ return h + " h " + m + " min"; },
+    mins: function(m){ return m + " min"; },
+    waypointWarn: function(n){ return "Note: a Google Maps directions link supports at most a start, an end and 8 waypoints (10 stops in total). You currently have " + n + " stops, so the Google Maps link automatically samples 10 stops (including start and end) to avoid Google Maps failing to load; the in-app preview and 3D route still include every stop."; }
+  }
+};
+function t(key){ return STR[LANG][key]; }
+
+/* ================= UI ================= */
+var state = { stops: [], skipped: [], mode: "walking", seq: 0, status: null };
+
+var $ = function(id){ return document.getElementById(id); };
+var fileInput = $("fileInput"), dropBtn = $("dropBtn"), statusEl = $("status");
+
+dropBtn.addEventListener("click", function(){ fileInput.click(); });
+fileInput.addEventListener("change", function(){
+  if (fileInput.files && fileInput.files.length) handleFiles(Array.prototype.slice.call(fileInput.files));
+  fileInput.value = "";
+});
+["dragenter","dragover"].forEach(function(ev){
+  dropBtn.addEventListener(ev, function(e){ e.preventDefault(); dropBtn.classList.add("drag"); });
+});
+["dragleave","drop"].forEach(function(ev){
+  dropBtn.addEventListener(ev, function(e){ e.preventDefault(); dropBtn.classList.remove("drag"); });
+});
+dropBtn.addEventListener("drop", function(e){
+  var files = Array.prototype.slice.call(e.dataTransfer.files || [])
+    .filter(function(f){ return /^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name); });
+  if (files.length) handleFiles(files);
+});
+
+function setStatus(key, a, b){
+  state.status = key ? {key: key, a: a, b: b} : null;
+  paintStatus();
+}
+function paintStatus(){
+  if (!state.status){ statusEl.textContent = ""; return; }
+  var v = t(state.status.key);
+  statusEl.textContent = typeof v === "function" ? v(state.status.a, state.status.b) : v;
+}
+
+function handleFiles(files){
+  setStatus("reading", files.length);
+  var batch = [];
+  var chain = Promise.resolve();
+  files.forEach(function(file){
+    chain = chain.then(function(){
+      return file.arrayBuffer().then(function(buf){
+        var ex = parsePhotoExif(buf);
+        batch.push({
+          id: ++state.seq,
+          name: file.name || t("photoName"),
+          url: URL.createObjectURL(file),
+          lat: ex.lat, lng: ex.lng,
+          time: parseExifTime(ex.timeRaw),
+          found: ex.found
+        });
+      }).catch(function(){
+        batch.push({id: ++state.seq, name: file.name || t("photoName"),
+                    url: URL.createObjectURL(file), lat: null, lng: null, time: null, found: false});
+      });
+    });
+  });
+  chain.then(function(){
+    var located = batch.filter(function(p){ return p.lat !== null; });
+    var skipped = batch.filter(function(p){ return p.lat === null; });
+    // Default order: capture time; photos without a time keep selection order after timed ones.
+    located.sort(function(a, b){
+      if (a.time && b.time) return a.time - b.time;
+      if (a.time) return -1;
+      if (b.time) return 1;
+      return a.id - b.id;
+    });
+    state.stops = state.stops.concat(located);
+    state.skipped = state.skipped.concat(skipped);
+    if (located.length && skipped.length)
+      setStatus("addedBoth", located.length, skipped.length);
+    else if (located.length)
+      setStatus("added", located.length);
+    else
+      setStatus("addedNone");
+    render();
+  });
+}
+
+function fmtTime(d){
+  if (!d) return null;
+  function pad(n){ return (n < 10 ? "0" : "") + n; }
+  return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()) +
+         " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+}
+
+function thumbHtml(p, num){
+  var pin = num ? '<span class="pin-num"><span>' + num + "</span></span>" : "";
+  return '<span class="thumb">' + pin +
+    '<img src="' + p.url + '" alt="' + escapeHtml(p.name) + '" ' +
+    'onerror="this.outerHTML=\'<span class=&quot;noimg&quot;>' + escapeHtml(t("noPreview")) + '</span>\'"></span>';
+}
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+
+function render(){
+  var stops = state.stops, n = stops.length;
+
+  // --- stop list ---
+  $("stopsEmpty").hidden = n > 0;
+  $("stopsTitle").textContent = n ? t("stopsTitleN")(n) : t("stopsTitle");
+  $("sortBtn").disabled = n < 2;
+  $("reverseBtn").disabled = n < 2;
+  $("clearBtn").disabled = !(n || state.skipped.length);
+  $("dropTitle").textContent = (n || state.skipped.length) ? t("dropMore") : t("dropTitle");
+
+  $("stopsList").innerHTML = stops.map(function(p, i){
+    var role = n === 1 ? t("rolePlace") : i === 0 ? t("roleStart") : i === n - 1 ? t("roleEnd") : t("roleVia");
+    var roleCls = (i === n - 1 && n > 1) ? "role end" : "role";
+    var when = fmtTime(p.time);
+    return '<li class="stop">' + thumbHtml(p, i + 1) +
+      '<div class="stop-info">' +
+        '<div class="stop-top"><span class="' + roleCls + '">' + role + '</span>' +
+        '<span class="fname">' + escapeHtml(p.name) + "</span></div>" +
+        '<div class="coords">' + p.lat.toFixed(6) + ", " + p.lng.toFixed(6) + "</div>" +
+        (when ? '<div class="when">' + escapeHtml(t("takenAt")(when)) + "</div>" : '<div class="when">' + escapeHtml(t("noTime")) + "</div>") +
+      "</div>" +
+      '<div class="stop-btns">' +
+        '<button type="button" class="icon-btn" data-act="up" data-i="' + i + '" aria-label="' + escapeHtml(t("moveUp")) + '" ' + (i === 0 ? "disabled" : "") + ">↑</button>" +
+        '<button type="button" class="icon-btn" data-act="down" data-i="' + i + '" aria-label="' + escapeHtml(t("moveDown")) + '" ' + (i === n - 1 ? "disabled" : "") + ">↓</button>" +
+        '<button type="button" class="icon-btn remove" data-act="remove" data-i="' + i + '" aria-label="' + escapeHtml(t("removePhoto")) + '">✕</button>' +
+      "</div></li>";
+  }).join("");
+
+  // --- skipped ---
+  $("skippedBox").hidden = state.skipped.length === 0;
+  $("skippedList").innerHTML = state.skipped.map(function(p, i){
+    var reason = p.found ? t("skipNoGps") : t("skipNoExif");
+    return '<div class="skip-item">' + thumbHtml(p, 0) +
+      '<div class="stop-info"><div class="fname">' + escapeHtml(p.name) + "</div>" +
+      '<div class="skip-reason">' + reason + "</div></div>" +
+      '<button type="button" class="icon-btn remove" data-skip-remove="' + i + '" aria-label="' + escapeHtml(t("removePhoto")) + '">✕</button></div>';
+  }).join("");
+
+  // --- map preview + links ---
+  var frame = $("mapFrame"), empty = $("mapEmpty");
+  var in3d = !$("map3dWrap").hidden;
+  var embed = googleEmbedUrl(stops, state.mode);
+  var link = googleMapsUrl(stops, state.mode);
+  if (embed){
+    if (frame.getAttribute("src") !== embed) frame.setAttribute("src", embed);
+    frame.hidden = in3d; empty.hidden = true;
+  } else {
+    frame.hidden = true; frame.removeAttribute("src"); empty.hidden = in3d;
+  }
+
+  var openBtn = $("openBtn"), sticky = $("stickyBar"), stickyBtn = $("stickyOpenBtn");
+  if (link){
+    openBtn.href = link; openBtn.removeAttribute("aria-disabled");
+    stickyBtn.href = link; sticky.hidden = false;
+    document.body.classList.add("has-sticky");
+    $("openBtnText").textContent = n === 1 ? t("openPlace") : t("openRoute");
+    stickyBtn.textContent = $("openBtnText").textContent;
+  } else {
+    openBtn.href = "#"; openBtn.setAttribute("aria-disabled", "true");
+    sticky.hidden = true; document.body.classList.remove("has-sticky");
+    $("openBtnText").textContent = t("openRoute");
+    stickyBtn.textContent = t("openRoute");
+  }
+  $("copyBtn").disabled = !link;
+
+  // --- summary ---
+  var parts = [];
+  if (n === 1) parts.push(t("sumOne"));
+  if (n >= 2){
+    var km = 0;
+    for (var i = 1; i < n; i++) km += haversineKm(stops[i-1], stops[i]);
+    parts.push(t("sumStops")(n));
+    parts.push(t("sumDist")(km < 1 ? t("metres")(Math.round(km * 1000)) : t("km")(km.toFixed(1))));
+  }
+  var times = stops.filter(function(p){ return p.time; }).map(function(p){ return p.time; });
+  if (times.length >= 2){
+    var spanMin = Math.round((Math.max.apply(null, times) - Math.min.apply(null, times)) / 60000);
+    if (spanMin > 0) parts.push(t("sumSpan")(
+      spanMin >= 60 ? t("hoursMins")(Math.floor(spanMin/60), spanMin%60) : t("mins")(spanMin)));
+  }
+  $("summary").innerHTML = parts.join("");
+
+  // Google Maps directions URLs support up to 9 waypoints between origin and destination.
+  var warn = $("waypointWarn");
+  if (n > 10){
+    warn.hidden = false;
+    warn.textContent = t("waypointWarn")(n);
+  } else warn.hidden = true;
+}
+
+$("stopsList").addEventListener("click", function(e){
+  var btn = e.target.closest("button[data-act]");
+  if (!btn) return;
+  var i = +btn.getAttribute("data-i"), act = btn.getAttribute("data-act");
+  if (act === "remove"){
+    URL.revokeObjectURL(state.stops[i].url);
+    state.stops.splice(i, 1);
+  } else if (act === "up" && i > 0){
+    var t = state.stops[i-1]; state.stops[i-1] = state.stops[i]; state.stops[i] = t;
+  } else if (act === "down" && i < state.stops.length - 1){
+    var t2 = state.stops[i+1]; state.stops[i+1] = state.stops[i]; state.stops[i] = t2;
+  }
+  render();
+});
+$("skippedList").addEventListener("click", function(e){
+  var btn = e.target.closest("button[data-skip-remove]");
+  if (!btn) return;
+  var i = +btn.getAttribute("data-skip-remove");
+  URL.revokeObjectURL(state.skipped[i].url);
+  state.skipped.splice(i, 1);
+  render();
+});
+$("sortBtn").addEventListener("click", function(){
+  state.stops.sort(function(a, b){
+    if (a.time && b.time) return a.time - b.time;
+    if (a.time) return -1;
+    if (b.time) return 1;
+    return a.id - b.id;
+  });
+  render();
+});
+$("reverseBtn").addEventListener("click", function(){ state.stops.reverse(); render(); });
+$("clearBtn").addEventListener("click", function(){
+  state.stops.concat(state.skipped).forEach(function(p){ URL.revokeObjectURL(p.url); });
+  state.stops = []; state.skipped = [];
+  setStatus(null);
+  render();
+});
+
+Array.prototype.forEach.call(document.querySelectorAll(".modes button"), function(btn){
+  btn.addEventListener("click", function(){
+    state.mode = btn.getAttribute("data-mode");
+    Array.prototype.forEach.call(document.querySelectorAll(".modes button"), function(b){
+      b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+    });
+    render();
+  });
+});
+
+$("copyBtn").addEventListener("click", function(){
+  var link = googleMapsUrl(state.stops, state.mode);
+  if (!link) return;
+  function done(){ $("copyNote").textContent = t("copied"); setTimeout(function(){ $("copyNote").textContent = ""; }, 2500); }
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(link).then(done, function(){ fallbackCopy(link, done); });
+  } else fallbackCopy(link, done);
+});
+function fallbackCopy(text, done){
+  var ta = document.createElement("textarea");
+  ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand("copy"); done(); } catch (e) { $("copyNote").textContent = text; }
+  document.body.removeChild(ta);
+}
+
+function applyLang(lang){
+  LANG = lang;
+  document.documentElement.lang = lang === "en" ? "en" : "zh-Hant-HK";
+  document.title = t("docTitle");
+  $("appTitle").innerHTML = t("appTitle");
+  $("privacyText").innerHTML = t("privacy");
+  Array.prototype.forEach.call(document.querySelectorAll("[data-i18n]"), function(el){
+    el.textContent = t(el.getAttribute("data-i18n"));
+  });
+  $("pickerSection").setAttribute("aria-label", t("pickerLabel"));
+  $("stopsSection").setAttribute("aria-label", t("stopsLabel"));
+  $("previewSection").setAttribute("aria-label", t("previewLabel"));
+  $("modesGroup").setAttribute("aria-label", t("modesLabel"));
+  $("mapFrame").title = t("mapFrameTitle");
+  $("langZh").setAttribute("aria-pressed", lang === "zh" ? "true" : "false");
+  $("langEn").setAttribute("aria-pressed", lang === "en" ? "true" : "false");
+  $("copyNote").textContent = "";
+  paintStatus();
+  render();
+}
+$("langZh").addEventListener("click", function(){ applyLang("zh"); });
+$("langEn").addEventListener("click", function(){ applyLang("en"); });
+
+window.PhotoRoute = {
+  getStops: function(){ return state.stops; },
+  getMode: function(){ return state.mode; },
+  render: render
+};
+var _render = render;
+render = function(){ _render(); document.dispatchEvent(new Event("photoroute:render")); };
+
+applyLang("zh");
+
+/* Font size control: small / medium / large, remembered in localStorage. */
+(function(){
+  var KEY="font-size", sizes=["small","medium","large"];
+  function apply(size){
+    if(sizes.indexOf(size)<0) size="medium";
+    document.documentElement.setAttribute("data-font-size",size);
+    var btns=document.querySelectorAll(".font-size-control button");
+    for(var i=0;i<btns.length;i++)
+      btns[i].setAttribute("aria-pressed",btns[i].getAttribute("data-size")===size?"true":"false");
+    return size;
+  }
+  var saved=null;
+  try{ saved=localStorage.getItem(KEY); }catch(e){}
+  var control=document.createElement("div");
+  control.className="font-size-control";
+  control.setAttribute("role","group");
+  control.setAttribute("aria-label","字體大小 Font size");
+  [["small","小","Small"],["medium","中","Medium"],["large","大","Large"]].forEach(function(item){
+    var b=document.createElement("button");
+    b.type="button";
+    b.textContent=item[1];
+    b.title=item[2];
+    b.setAttribute("data-size",item[0]);
+    b.setAttribute("aria-label","字體"+item[1]+" Font size "+item[2].toLowerCase());
+    b.addEventListener("click",function(){
+      apply(item[0]);
+      try{ localStorage.setItem(KEY,item[0]); }catch(e){}
+    });
+    control.appendChild(b);
+  });
+  document.body.appendChild(control);
+  apply(saved);
+})();
