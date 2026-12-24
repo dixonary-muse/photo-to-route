@@ -18,7 +18,10 @@ var STR = {
     elevTitle: "海拔剖面",
     note: "3D 地貌只會喺你撳開嗰陣先載入；座標會傳送俾地圖／路線服務（OpenFreeMap、AWS 地形、OSRM）嚟畫地圖同路線，相片本身唔會上載。",
     videoDone: "影片已準備好 ✓", videoFail: "呢個瀏覽器唔支援錄影匯出。",
-    attribution: "© OpenStreetMap contributors · OpenFreeMap · Terrain: AWS Terrain Tiles"
+    attribution: "© OpenStreetMap contributors · OpenFreeMap · Terrain: AWS Terrain Tiles",
+    camNorth: "北向上", camFollow: "跟隨鏡頭", vfmtLand: "橫向影片", vfmtVert: "直向 9:16",
+    videoTitle: "影片加標題／日期", cancelRec: "取消錄影", recCancelled: "已取消錄影。",
+    elevSeek: "拖海拔剖面跳去嗰一點"
   },
   en: {
     viewMap: "Map preview", view3d: "3D landscape",
@@ -31,7 +34,10 @@ var STR = {
     elevTitle: "Elevation profile",
     note: "The 3D landscape loads only when you open it; coordinates are sent to map/routing services (OpenFreeMap, AWS terrain, OSRM) to draw the map and route. Photos themselves are never uploaded.",
     videoDone: "Video ready ✓", videoFail: "This browser does not support video export recording.",
-    attribution: "© OpenStreetMap contributors · OpenFreeMap · Terrain: AWS Terrain Tiles"
+    attribution: "© OpenStreetMap contributors · OpenFreeMap · Terrain: AWS Terrain Tiles",
+    camNorth: "North-up", camFollow: "Follow camera", vfmtLand: "Landscape video", vfmtVert: "Vertical 9:16",
+    videoTitle: "Title/date overlay", cancelRec: "Cancel recording", recCancelled: "Recording cancelled.",
+    elevSeek: "Drag the elevation profile to seek"
   }
 };
 function lang(){ return document.documentElement.lang === "en" ? "en" : "zh"; }
@@ -43,6 +49,7 @@ var routeCoords = [], routeDistKm = 0, markers = [];
 var playing = false, playStart = 0, playDur = 16000, playOffset = 0, rafId = null;
 var recorder = null, recChunks = [], recording = false;
 var currentKey = "";
+var speed = 1, cameraMode = "north", videoFmt = "landscape", routeDurationSec = null, elevData = null;
 var lastStatus = null, lastElev = null;
 
 function stops(){ return (window.PhotoRoute && window.PhotoRoute.getStops()) || []; }
@@ -53,7 +60,13 @@ function paintLabels(){
   $("viewMapBtn").textContent = t("viewMap");
   $("view3dBtn").textContent = t("view3d");
   $("play3dBtn").textContent = playing ? t("pause") : (playOffset > 0 && playOffset < 1 ? t("play") : (playOffset >= 1 ? t("replay") : t("play")));
-  $("exportVideoBtn").textContent = recording ? t("recording") : t("exportVideo");
+  $("exportVideoBtn").textContent = recording ? t("cancelRec") : t("exportVideo");
+  $("camNorthBtn").textContent = t("camNorth");
+  $("camFollowBtn").textContent = t("camFollow");
+  $("vfmtLandBtn").textContent = t("vfmtLand");
+  $("vfmtVertBtn").textContent = t("vfmtVert");
+  $("videoTitleLabel").textContent = t("videoTitle");
+  $("elevCanvas").title = t("elevSeek");
   $("note3d").textContent = t("note");
   $("elevTitle").textContent = t("elevTitle");
   if (mapReady) setLabelLanguage();
@@ -88,7 +101,7 @@ function fetchRoute(pts){
   if (pts.length < 2) return Promise.resolve({coords: pts.map(function(p){ return [p.lng, p.lat]; }), fallback: false});
   return fetch(routingUrl(pts)).then(function(r){ return r.json(); }).then(function(j){
     if (j && j.routes && j.routes[0] && j.routes[0].geometry && j.routes[0].geometry.coordinates.length > 1)
-      return {coords: j.routes[0].geometry.coordinates, fallback: false, dist: j.routes[0].distance};
+      return {coords: j.routes[0].geometry.coordinates, fallback: false, dist: j.routes[0].distance, duration: j.routes[0].duration};
     throw new Error("no route");
   }).catch(function(){
     return {coords: pts.map(function(p){ return [p.lng, p.lat]; }), fallback: true};
@@ -205,6 +218,10 @@ function refreshRoute(fit){
   fetchRoute(pts).then(function(res){
     routeCoords = res.coords;
     routeDistKm = res.dist ? res.dist / 1000 : lineLength(routeCoords);
+    routeDurationSec = res.duration || null;
+    document.dispatchEvent(new CustomEvent("photoroute:routeinfo", {detail: {
+      distKm: routeDistKm, durationSec: routeDurationSec, fallback: !!res.fallback,
+      coords: routeCoords, ascent: null, descent: null, highest: null, lowest: null}}));
     playDur = Math.min(30000, Math.max(10000, routeDistKm * 4000));
     playOffset = 0; stopPlay();
     map.getSource("route").setData({type: "Feature", geometry: {type: "LineString", coordinates: routeCoords}});
@@ -263,6 +280,11 @@ function drawElevation(){
     if (d > 0) asc += d; else desc -= d;
   }
   lastElev = [Math.round(asc), Math.round(desc)];
+  elevData = elevs;
+  document.dispatchEvent(new CustomEvent("photoroute:routeinfo", {detail: {
+    distKm: routeDistKm, durationSec: routeDurationSec, fallback: false,
+    coords: routeCoords, ascent: asc, descent: desc,
+    highest: Math.max.apply(null, elevs), lowest: Math.min.apply(null, elevs)}}));
   $("elevStats").textContent = t("ascent")(lastElev[0], lastElev[1]);
   box.hidden = false;
   var cv = $("elevCanvas"), ctx = cv.getContext("2d");
@@ -305,11 +327,12 @@ function stopPlay(){
 
 function playStep(now){
   if (!playing) return;
-  var frac = playOffset + (now - playStart) / playDur;
+  var frac = playOffset + (now - playStart) / (playDur / speed);
   if (frac >= 1){
     frac = 1; playOffset = 1;
     var end = routeCoords[routeCoords.length - 1];
-    map.jumpTo({center: end, pitch: 58});
+    map.jumpTo({center: end, pitch: 58, bearing: cameraMode === "follow" ?
+      bearing(routeCoords[routeCoords.length - 2], end) : 0});
     setProgress(1);
     stopPlay();
     if (recording) finishRecording();
@@ -317,12 +340,22 @@ function playStep(now){
   }
   var pos = pointAt(routeCoords, frac);
   var ahead = pointAt(routeCoords, Math.min(1, frac + 0.02));
-  map.jumpTo({center: pos, bearing: 0, pitch: 62,
+  map.jumpTo({center: pos, bearing: cameraMode === "follow" ? bearing(pos, ahead) : 0, pitch: 62,
               zoom: Math.max(13, Math.min(16, 15.5 - Math.log10(routeDistKm + 1)))});
   setProgress(frac);
   rafId = requestAnimationFrame(playStep);
 }
 
+function seekTo(frac){
+  if (routeCoords.length < 2) return;
+  playOffset = Math.max(0, Math.min(1, frac));
+  var pos = pointAt(routeCoords, playOffset);
+  var ahead = pointAt(routeCoords, Math.min(1, playOffset + 0.02));
+  map.jumpTo({center: pos, bearing: cameraMode === "follow" ? bearing(pos, ahead) : 0, pitch: 62,
+              zoom: Math.max(13, Math.min(16, 15.5 - Math.log10(routeDistKm + 1)))});
+  setProgress(playOffset);
+  paintLabels();
+}
 function startPlay(fromStart){
   if (routeCoords.length < 2) return;
   if (fromStart || playOffset >= 1){ playOffset = 0; setProgress(0); }
@@ -343,22 +376,54 @@ function finishRecording(){
   if (recorder && recorder.state !== "inactive") recorder.stop();
 }
 
+var recCancelled = false;
 function exportVideo(){
-  if (!mapReady || recording) return;
-  var canvas = map.getCanvas();
-  if (!canvas.captureStream || !window.MediaRecorder){ $("status3d").textContent = t("videoFail"); return; }
+  if (!mapReady) return;
+  if (recording){ recCancelled = true; stopPlay(); finishRecording(); return; }
+  var src = map.getCanvas();
+  if (!src.captureStream || !window.MediaRecorder){ $("status3d").textContent = t("videoFail"); return; }
   var mime = pickMime();
   if (!mime){ $("status3d").textContent = t("videoFail"); return; }
-  recChunks = [];
+  var vertical = videoFmt === "vertical";
+  var showTitle = $("videoTitleToggle").checked;
+  var titleText = ($("videoTitleInput").value || "").trim();
+  var comp = document.createElement("canvas");
+  comp.width = vertical ? 720 : 1280;
+  comp.height = vertical ? 1280 : 720;
+  var cx = comp.getContext("2d");
+  var drawing = true;
+  (function drawFrame(){
+    if (!drawing) return;
+    var sw = src.width, sh = src.height;
+    var targetRatio = comp.width / comp.height, srcRatio = sw / sh;
+    var dw, dh, dx, dy;
+    if (srcRatio > targetRatio){ dh = sh; dw = sh * targetRatio; dx = (sw - dw) / 2; dy = 0; }
+    else { dw = sw; dh = sw / targetRatio; dx = 0; dy = (sh - dh) / 2; }
+    cx.fillStyle = "#0d2b26"; cx.fillRect(0, 0, comp.width, comp.height);
+    cx.drawImage(src, dx, dy, dw, dh, 0, 0, comp.width, comp.height);
+    if (showTitle){
+      var date = new Date().toISOString().slice(0, 10);
+      var label = titleText ? titleText + " · " + date : date;
+      cx.fillStyle = "rgba(10,30,26,.55)";
+      cx.fillRect(0, comp.height - 92, comp.width, 92);
+      cx.fillStyle = "#ffffff";
+      cx.font = "800 " + (vertical ? 40 : 44) + "px sans-serif";
+      cx.fillText(label, 36, comp.height - 34, comp.width - 72);
+    }
+    requestAnimationFrame(drawFrame);
+  })();
+  recChunks = []; recCancelled = false;
   try {
-    recorder = new MediaRecorder(canvas.captureStream(30), {mimeType: mime, videoBitsPerSecond: 8000000});
-  } catch(e){ $("status3d").textContent = t("videoFail"); return; }
+    recorder = new MediaRecorder(comp.captureStream(30), {mimeType: mime, videoBitsPerSecond: 8000000});
+  } catch(e){ drawing = false; $("status3d").textContent = t("videoFail"); return; }
   recording = true;
   paintLabels();
   recorder.ondataavailable = function(e){ if (e.data && e.data.size) recChunks.push(e.data); };
   recorder.onstop = function(){
+    drawing = false;
     recording = false;
     paintLabels();
+    if (recCancelled){ setStatus3d(function(){ return t("recCancelled"); }); return; }
     var ext = mime.indexOf("mp4") >= 0 ? "mp4" : "webm";
     var blob = new Blob(recChunks, {type: mime.split(";")[0]});
     var file = new File([blob], "photo-to-route-3d." + ext, {type: blob.type});
@@ -407,7 +472,7 @@ document.addEventListener("DOMContentLoaded", function(){});
 $("view3dBtn").addEventListener("click", open3d);
 $("viewMapBtn").addEventListener("click", close3d);
 $("play3dBtn").addEventListener("click", function(){
-  if (playing){ playOffset += (performance.now() - playStart) / playDur; stopPlay(); }
+  if (playing){ playOffset += (performance.now() - playStart) / (playDur / speed); stopPlay(); }
   else startPlay(false);
 });
 $("exportVideoBtn").addEventListener("click", exportVideo);
@@ -418,5 +483,50 @@ document.addEventListener("photoroute:render", function(){
     refreshRoute(true);
   }
 });
+Array.prototype.forEach.call(document.querySelectorAll("#speedGroup button"), function(b){
+  b.addEventListener("click", function(){
+    if (playing) playOffset += (performance.now() - playStart) / (playDur / speed);
+    speed = parseFloat(b.getAttribute("data-speed")) || 1;
+    if (playing) playStart = performance.now();
+    Array.prototype.forEach.call(document.querySelectorAll("#speedGroup button"), function(x){
+      x.setAttribute("aria-pressed", x === b ? "true" : "false");
+    });
+  });
+});
+Array.prototype.forEach.call(document.querySelectorAll("#cameraGroup button"), function(b){
+  b.addEventListener("click", function(){
+    cameraMode = b.getAttribute("data-camera");
+    Array.prototype.forEach.call(document.querySelectorAll("#cameraGroup button"), function(x){
+      x.setAttribute("aria-pressed", x === b ? "true" : "false");
+    });
+    if (!playing && routeCoords.length > 1) seekTo(playOffset);
+  });
+});
+Array.prototype.forEach.call(document.querySelectorAll("#videoFmtGroup button"), function(b){
+  b.addEventListener("click", function(){
+    videoFmt = b.getAttribute("data-vfmt");
+    Array.prototype.forEach.call(document.querySelectorAll("#videoFmtGroup button"), function(x){
+      x.setAttribute("aria-pressed", x === b ? "true" : "false");
+    });
+  });
+});
+(function(){
+  var cv = $("elevCanvas"), scrubbing = false;
+  function fracOf(e){
+    var r = cv.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+  }
+  cv.style.touchAction = "none";
+  cv.style.cursor = "pointer";
+  cv.addEventListener("pointerdown", function(e){
+    scrubbing = true; cv.setPointerCapture(e.pointerId);
+    if (playing) stopPlay();
+    seekTo(fracOf(e));
+  });
+  cv.addEventListener("pointermove", function(e){ if (scrubbing) seekTo(fracOf(e)); });
+  cv.addEventListener("pointerup", function(){ scrubbing = false; });
+  cv.addEventListener("pointercancel", function(){ scrubbing = false; });
+})();
+window.PhotoRoute3D = { loadAssets: loadAssets, seekTo: seekTo };
 paintLabels();
 })();

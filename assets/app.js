@@ -317,6 +317,146 @@ function haversineKm(a, b){
           Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLng/2)*Math.sin(dLng/2);
   return 2 * R * Math.asin(Math.sqrt(s));
 }
+
+/* --- Google Maps segments: each <=10 stops, shared endpoint --- */
+function googleSegments(stops){
+  if (!stops.length) return [];
+  if (stops.length <= 10) return [stops.slice()];
+  var segs = [];
+  for (var i = 0; i < stops.length - 1; i += 9) segs.push(stops.slice(i, i + 10));
+  return segs;
+}
+function googleUrlForPts(pts, mode){
+  if (!pts.length) return null;
+  if (pts.length === 1)
+    return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(coordStr(pts[0]));
+  var url = "https://www.google.com/maps/dir/?api=1" +
+    "&origin=" + encodeURIComponent(coordStr(pts[0])) +
+    "&destination=" + encodeURIComponent(coordStr(pts[pts.length - 1]));
+  if (pts.length > 2)
+    url += "&waypoints=" + encodeURIComponent(pts.slice(1, -1).map(coordStr).join("|"));
+  return url + "&travelmode=" + mode;
+}
+
+/* --- GPX / KML --- */
+function xmlEsc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function buildGpx(stops, coords, name){
+  var pts = (coords && coords.length > 1)
+    ? coords.map(function(c){ return {lat: c[1], lng: c[0]}; }) : stops;
+  var wpts = stops.map(function(p, i){
+    return '  <wpt lat="' + p.lat.toFixed(6) + '" lon="' + p.lng.toFixed(6) + '"><name>' +
+      xmlEsc((i + 1) + ". " + (p.name || "Stop")) + "</name>" +
+      (p.time ? "<time>" + new Date(p.time).toISOString() + "</time>" : "") + "</wpt>";
+  }).join("\n");
+  var trk = pts.map(function(p){
+    return '      <trkpt lat="' + p.lat.toFixed(6) + '" lon="' + p.lng.toFixed(6) + '"></trkpt>';
+  }).join("\n");
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<gpx version="1.1" creator="Photo to Route" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+    "  <metadata><name>" + xmlEsc(name || "Photo to Route") + "</name></metadata>\n" +
+    wpts + "\n  <trk><name>" + xmlEsc(name || "Photo to Route") + "</name><trkseg>\n" +
+    trk + "\n  </trkseg></trk>\n</gpx>\n";
+}
+function buildKml(stops, coords, name){
+  var pts = (coords && coords.length > 1)
+    ? coords.map(function(c){ return {lat: c[1], lng: c[0]}; }) : stops;
+  var line = pts.map(function(p){ return p.lng.toFixed(6) + "," + p.lat.toFixed(6) + ",0"; }).join(" ");
+  var marks = stops.map(function(p, i){
+    return "    <Placemark><name>" + xmlEsc((i + 1) + ". " + (p.name || "Stop")) + "</name>" +
+      "<Point><coordinates>" + p.lng.toFixed(6) + "," + p.lat.toFixed(6) + ",0</coordinates></Point></Placemark>";
+  }).join("\n");
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document>\n' +
+    "  <name>" + xmlEsc(name || "Photo to Route") + "</name>\n" + marks + "\n" +
+    "    <Placemark><name>Route</name><Style><LineStyle><color>ff2e57e4</color><width>4</width></LineStyle></Style>" +
+    "<LineString><coordinates>" + line + "</coordinates></LineString></Placemark>\n</Document></kml>\n";
+}
+function parseGpx(text){
+  var stops = [], m;
+  var trkRe = /<trkpt[^>]*\blat="(-?[\d.]+)"[^>]*\blon="(-?[\d.]+)"[^>]*>([\s\S]*?)<\/trkpt>|<trkpt[^>]*\blat="(-?[\d.]+)"[^>]*\blon="(-?[\d.]+)"[^>]*\/>/g;
+  var trk = [];
+  while ((m = trkRe.exec(text)) !== null){
+    var lat = parseFloat(m[1] || m[4]), lng = parseFloat(m[2] || m[5]);
+    var timeM = m[3] ? /<time>([^<]+)<\/time>/.exec(m[3]) : null;
+    if (isFinite(lat) && isFinite(lng)) trk.push({lat: lat, lng: lng, time: timeM ? Date.parse(timeM[1]) : null});
+  }
+  if (trk.length > 60){ // thin dense tracks to at most 60 stops, keep ends
+    var thinned = [];
+    for (var i = 0; i < 60; i++) thinned.push(trk[Math.round(i * (trk.length - 1) / 59)]);
+    trk = thinned;
+  }
+  if (trk.length) return trk;
+  var wptRe = /<wpt[^>]*\blat="(-?[\d.]+)"[^>]*\blon="(-?[\d.]+)"[^>]*>([\s\S]*?)<\/wpt>/g;
+  while ((m = wptRe.exec(text)) !== null){
+    var nameM = /<name>([^<]*)<\/name>/.exec(m[3] || "");
+    var tM = /<time>([^<]+)<\/time>/.exec(m[3] || "");
+    stops.push({lat: parseFloat(m[1]), lng: parseFloat(m[2]),
+                name: nameM ? nameM[1] : null, time: tM ? Date.parse(tM[1]) : null});
+  }
+  return stops.filter(function(p){ return isFinite(p.lat) && isFinite(p.lng); });
+}
+
+/* --- Shareable route link (URL hash) --- */
+function encodeShareRoute(stops, mode){
+  var data = {m: mode, s: stops.map(function(p){
+    return [Math.round(p.lat * 1e6) / 1e6, Math.round(p.lng * 1e6) / 1e6,
+            p.time ? Math.round(new Date(p.time).getTime() / 1000) : 0];
+  })};
+  var b64 = btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+  return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function decodeShareRoute(str){
+  try {
+    var b64 = str.replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4) b64 += "=";
+    var data = JSON.parse(decodeURIComponent(escape(atob(b64))));
+    if (!data || !Array.isArray(data.s)) return null;
+    var stops = data.s.filter(function(a){
+      return Array.isArray(a) && isFinite(a[0]) && isFinite(a[1]) &&
+             Math.abs(a[0]) <= 90 && Math.abs(a[1]) <= 180;
+    }).map(function(a){ return {lat: a[0], lng: a[1], time: a[2] ? a[2] * 1000 : null}; });
+    if (!stops.length) return null;
+    var modes = ["walking", "driving", "transit", "bicycling"];
+    return {stops: stops, mode: modes.indexOf(data.m) >= 0 ? data.m : "walking"};
+  } catch (e) { return null; }
+}
+
+/* --- Outlier / duplicate detection (never auto-deletes) --- */
+function detectIssues(stops){
+  var issues = {}; // index -> "dup" | "outlier"
+  for (var i = 1; i < stops.length; i++)
+    if (haversineKm(stops[i-1], stops[i]) < 0.025) issues[i] = "dup";
+  for (var j = 1; j < stops.length - 1; j++){
+    if (issues[j]) continue;
+    var d1 = haversineKm(stops[j-1], stops[j]), d2 = haversineKm(stops[j], stops[j+1]);
+    var direct = haversineKm(stops[j-1], stops[j+1]);
+    if (d1 + d2 > 2 && direct > 0.05 && (d1 + d2) / direct > 3) issues[j] = "outlier";
+  }
+  return issues;
+}
+
+/* --- Stats maths --- */
+function computeStats(stops, route){
+  var straightKm = 0;
+  for (var i = 1; i < stops.length; i++) straightKm += haversineKm(stops[i-1], stops[i]);
+  var times = stops.filter(function(p){ return p.time; })
+                   .map(function(p){ return new Date(p.time).getTime(); });
+  var spanMin = times.length >= 2 ? (Math.max.apply(null, times) - Math.min.apply(null, times)) / 60000 : null;
+  var distKm = route && route.distKm ? route.distKm : straightKm;
+  return {
+    stops: stops.length,
+    straightKm: straightKm,
+    distKm: distKm,
+    routed: !!(route && route.distKm && !route.fallback),
+    durationSec: route && route.durationSec ? route.durationSec : null,
+    ascent: route && route.ascent != null ? route.ascent : null,
+    descent: route && route.descent != null ? route.descent : null,
+    highest: route && route.highest != null ? route.highest : null,
+    lowest: route && route.lowest != null ? route.lowest : null,
+    spanMin: spanMin,
+    paceMinPerKm: spanMin && distKm > 0.05 ? spanMin / distKm : null
+  };
+}
 /* ================= PURE_END ================= */
 
 
@@ -432,10 +572,83 @@ var STR = {
     waypointWarn: function(n){ return "Note: a Google Maps directions link supports at most a start, an end and 8 waypoints (10 stops in total). You currently have " + n + " stops, so the Google Maps link automatically samples 10 stops (including start and end) to avoid Google Maps failing to load; the in-app preview and 3D route still include every stop."; }
   }
 };
+
+/* --- Extra strings for 2026-12-24 improvements --- */
+Object.assign(STR.zh, {
+  helpBtn: "使用說明", helpTitle: "使用說明",
+  helpBody: "<h3>揀相</h3><p>撳「撳呢度揀相」一次過揀多張相。iPhone 揀相嗰陣如果見到「選項」，開返「位置」，唔好俾系統移除位置資料。相片本身要有 GPS 資料先讀到位置。冇位置嘅相會列喺「冇加入路線嘅相」，可以撳「喺地圖設定位置」自己喺地圖撳返個位置。</p>" +
+    "<h3>檢查同修正停靠點</h3><p>停靠點預設按拍攝時間排；用 ↑ ↓ 調次序、✕ 移除，或者「掉轉路線」。如果某個停靠點同隔籬重複，或者位置跳得好遠（可能 GPS 出錯），會出提示徽章，你可以移除或者保留，app 唔會自動刪。</p>" +
+    "<h3>交通方式同地圖預覽</h3><p>揀步行／揸車／公共交通／踩單車，預覽即刻更新。地圖預覽係 Google Maps；「3D 地貌」係立體地形地圖，路線跟道路行。</p>" +
+    "<h3>3D 飛行同匯出影片</h3><p>撳「播放飛行路線」，黃色行人會沿路線行，北面永遠喺地圖上方（亦可揀「跟隨鏡頭」）。速度有 0.5×／1×／2×。拖海拔剖面可以跳去路線嗰一點。「匯出影片」會錄低成段飛行，可以揀橫向或者直向 9:16，仲可以加標題／日期；錄完經分享表儲存或者下載。</p>" +
+    "<h3>Google Maps 10 個停靠點上限</h3><p>Google Maps 路線連結最多 10 個停靠點。超過嗰陣會分做幾段（第 1 段、第 2 段…），每段最多 10 個，段與段之間共用一個停靠點，逐段開就唔會漏。</p>" +
+    "<h3>匯出、分享同儲存</h3><p>可以匯出 GPX／KML 俾行山 app、複製分享連結俾朋友（開連結就睇到同一條路線，唔使相）、匯出路線摘要圖，亦可以匯入 GPX 軌跡。路線可以命名儲存喺呢部裝置，之後再開返。</p>" +
+    "<h3>安裝做 App（PWA）</h3><p>喺 Safari 開 GitHub 版，撳分享 →「加入主畫面」，就可以好似 app 咁開，開得更快。</p>" +
+    "<h3>私隱</h3><p>相片唔會上載，EXIF 喺裝置入面讀。座標會傳送俾：Google Maps（預覽同開啟路線）、OpenStreetMap Nominatim（停靠點地名）、OpenFreeMap／AWS 地形／OSRM 路線服務（開 3D 嗰陣）。儲存嘅路線同設定只存喺你部裝置嘅瀏覽器。</p>",
+  gpxImport: "匯入 GPX 軌跡", gpxImported: function(n){ return "已匯入 GPX，" + n + " 個停靠點。"; },
+  gpxFail: "讀唔到呢個 GPX 檔案。",
+  setOnMap: "喺地圖設定位置", pickerTitle: "喺地圖設定位置",
+  pickerHint: "撳地圖上面相片影攝嘅位置，嗰張相就會加入路線。",
+  pickerDone: "已加入路線 ✓", pickerLoadFail: "地圖載入唔到，請檢查網絡再試。",
+  dupBadge: "同上一個停靠點好接近（可能重複）", outlierBadge: "位置跳得好遠（可能 GPS 出錯）",
+  keepBtn: "保留", removeBtn: "移除",
+  placeLoading: "搵緊地名…",
+  statsTitle: "路線統計", statDist: "路線距離", statDistEst: "路線距離（直線估算）",
+  statDuration: "預計時間", statAscent: "總爬升", statDescent: "總下降",
+  statHigh: "最高點", statLow: "最低點", statSpan: "相片時間跨度", statPace: "平均速度",
+  paceUnit: function(p){ return p + " 分鐘／公里"; },
+  segmentNote: function(n){ return "超過 10 個停靠點，Google Maps 路線分做 " + n + " 段逐段開（每段最多 10 個，共用段尾停靠點）："; },
+  segmentBtn: function(i){ return "第 " + i + " 段"; },
+  shareLinkBtn: "複製分享連結", shareCopied: "分享連結已複製 ✓",
+  summaryPngBtn: "匯出摘要圖", exportDone: "已準備好 ✓", exportFail: "匯出失敗，請再試。",
+  savedTitle: "已儲存路線", savedSub: "儲存喺呢部裝置嘅瀏覽器（唔包相片檔案），之後可以再開返。",
+  saveRouteBtn: "儲存路線", saveNamePh: "路線名稱（可留空）",
+  savedEmpty: "未有儲存路線。", savedOk: "已儲存 ✓", savedNeedStops: "揀咗相先可以儲存路線。",
+  loadBtn: "開啟", deleteBtn: "刪除", savedDeleted: "已刪除。",
+  defaultRouteName: function(d){ return "路線 " + d; },
+  summaryCardTitle: "相片變路線", stopsWord: function(n){ return n + " 個停靠點"; },
+  privacy2: "<strong>相片唔會上載。</strong>讀取位置（EXIF）全部喺你部裝置嘅瀏覽器入面做；座標會傳送俾 Google Maps 載入預覽、OpenStreetMap Nominatim 顯示停靠點地名，開 3D 嗰陣亦會傳俾地圖／地形／路線服務。設定同儲存嘅路線只存喺呢部裝置。",
+  waypointWarn2: function(n){ return "留意：Google Maps 路線連結最多 10 個停靠點。你而家有 " + n + " 個，下面會分段逐段開啟，唔會漏停靠點；app 入面預覽同 3D 路線包含全部停靠點。"; }
+});
+Object.assign(STR.en, {
+  helpBtn: "Help", helpTitle: "Help",
+  helpBody: "<h3>Picking photos</h3><p>Tap “Tap here to pick photos” and select several at once. On iPhone, if you see “Options” in the picker, turn on “Location” so the system does not strip location data. Photos need GPS data for a location to be read. Photos without a location are listed under “Photos not added to the route” — tap “Set location on map” to place them yourself.</p>" +
+    "<h3>Checking and fixing stops</h3><p>Stops are ordered by capture time; use ↑ ↓ to reorder, ✕ to remove, or “Reverse route”. A stop that duplicates its neighbour or jumps far away (possible bad GPS) gets a warning badge — remove or keep it; the app never deletes automatically.</p>" +
+    "<h3>Travel mode and map preview</h3><p>Choose walking / driving / transit / cycling and the preview updates instantly. Map preview is Google Maps; “3D landscape” is a terrain map with the route following roads.</p>" +
+    "<h3>3D flythrough and video export</h3><p>Tap “Play flythrough” and the yellow pedestrian walks the route with north always at the top (or choose the follow camera). Speeds: 0.5× / 1× / 2×. Drag the elevation profile to jump to that point. “Export video” records the flythrough in landscape or vertical 9:16, with an optional title/date overlay; save via the share sheet or download.</p>" +
+    "<h3>Google Maps 10-stop limit</h3><p>A Google Maps directions link holds at most 10 stops. With more, the route is split into segments (Segment 1, Segment 2…), each up to 10 stops sharing the boundary stop, so nothing is skipped.</p>" +
+    "<h3>Export, share and save</h3><p>Export GPX / KML for hiking apps, copy a share link (opening it shows the same route, no photos needed), export a summary image, or import a GPX track. Routes can be named and saved on this device to reopen later.</p>" +
+    "<h3>Install as an app (PWA)</h3><p>Open the GitHub version in Safari, tap Share → “Add to Home Screen”, and it opens like an app, faster.</p>" +
+    "<h3>Privacy</h3><p>Photos are never uploaded; EXIF is read on your device. Coordinates are sent to Google Maps (preview and opening the route), OpenStreetMap Nominatim (stop place names), and — when you open 3D — map/terrain/routing services. Saved routes and settings stay in this device's browser.</p>",
+  gpxImport: "Import GPX track", gpxImported: function(n){ return "GPX imported — " + n + " stops."; },
+  gpxFail: "Could not read this GPX file.",
+  setOnMap: "Set location on map", pickerTitle: "Set location on map",
+  pickerHint: "Tap the map where this photo was taken and it will join the route.",
+  pickerDone: "Added to the route ✓", pickerLoadFail: "The map could not load — check your connection and try again.",
+  dupBadge: "Very close to the previous stop (possible duplicate)", outlierBadge: "Jumps far from its neighbours (possible bad GPS)",
+  keepBtn: "Keep", removeBtn: "Remove",
+  placeLoading: "Looking up place…",
+  statsTitle: "Route stats", statDist: "Route distance", statDistEst: "Route distance (straight-line estimate)",
+  statDuration: "Estimated time", statAscent: "Total ascent", statDescent: "Total descent",
+  statHigh: "Highest point", statLow: "Lowest point", statSpan: "Photo time span", statPace: "Average pace",
+  paceUnit: function(p){ return p + " min/km"; },
+  segmentNote: function(n){ return "More than 10 stops — open the Google Maps route in " + n + " segments (up to 10 stops each, sharing the boundary stop):"; },
+  segmentBtn: function(i){ return "Segment " + i; },
+  shareLinkBtn: "Copy share link", shareCopied: "Share link copied ✓",
+  summaryPngBtn: "Export summary image", exportDone: "Ready ✓", exportFail: "Export failed — please try again.",
+  savedTitle: "Saved routes", savedSub: "Saved in this device's browser (photo files are not included) to reopen later.",
+  saveRouteBtn: "Save route", saveNamePh: "Route name (optional)",
+  savedEmpty: "No saved routes yet.", savedOk: "Saved ✓", savedNeedStops: "Pick photos before saving a route.",
+  loadBtn: "Open", deleteBtn: "Delete", savedDeleted: "Deleted.",
+  defaultRouteName: function(d){ return "Route " + d; },
+  summaryCardTitle: "Photo to Route", stopsWord: function(n){ return n + " stops"; },
+  privacy2: "<strong>Photos are never uploaded.</strong> Location data (EXIF) is read entirely in your device's browser; coordinates are sent to Google Maps for the preview, to OpenStreetMap Nominatim for stop place names, and to map/terrain/routing services when you open 3D. Settings and saved routes stay on this device.",
+  waypointWarn2: function(n){ return "Note: a Google Maps directions link holds at most 10 stops. You have " + n + ", so use the segment buttons below to open it in parts with nothing skipped; the in-app preview and 3D route include every stop."; }
+});
+
 function t(key){ return STR[LANG][key]; }
 
 /* ================= UI ================= */
-var state = { stops: [], skipped: [], mode: "walking", seq: 0, status: null };
+var state = { stops: [], skipped: [], mode: "walking", seq: 0, status: null, routeInfo: null, dismissed: {} };
 
 var $ = function(id){ return document.getElementById(id); };
 var fileInput = $("fileInput"), dropBtn = $("dropBtn"), statusEl = $("status");
@@ -520,6 +733,7 @@ function fmtTime(d){
 
 function thumbHtml(p, num){
   var pin = num ? '<span class="pin-num"><span>' + num + "</span></span>" : "";
+  if (!p.url) return '<span class="thumb">' + pin + '<span class="noimg">' + escapeHtml(t("photoName")) + "</span></span>";
   return '<span class="thumb">' + pin +
     '<img src="' + p.url + '" alt="' + escapeHtml(p.name) + '" ' +
     'onerror="this.outerHTML=\'<span class=&quot;noimg&quot;>' + escapeHtml(t("noPreview")) + '</span>\'"></span>';
@@ -541,15 +755,22 @@ function render(){
   $("clearBtn").disabled = !(n || state.skipped.length);
   $("dropTitle").textContent = (n || state.skipped.length) ? t("dropMore") : t("dropTitle");
 
+  var issues = detectIssues(stops);
   $("stopsList").innerHTML = stops.map(function(p, i){
     var role = n === 1 ? t("rolePlace") : i === 0 ? t("roleStart") : i === n - 1 ? t("roleEnd") : t("roleVia");
     var roleCls = (i === n - 1 && n > 1) ? "role end" : "role";
     var when = fmtTime(p.time);
+    var issue = issues[i] && !state.dismissed[p.id] ? issues[i] : null;
+    var place = p.place && p.place[LANG];
     return '<li class="stop">' + thumbHtml(p, i + 1) +
       '<div class="stop-info">' +
         '<div class="stop-top"><span class="' + roleCls + '">' + role + '</span>' +
         '<span class="fname">' + escapeHtml(p.name) + "</span></div>" +
         '<div class="coords">' + p.lat.toFixed(6) + ", " + p.lng.toFixed(6) + "</div>" +
+        '<div class="place" data-place-id="' + p.id + '">' + (place ? escapeHtml(place) : "") + "</div>" +
+        (issue ? '<div class="issue-badge">' + escapeHtml(t(issue === "dup" ? "dupBadge" : "outlierBadge")) +
+          ' <button type="button" class="mini-btn" data-issue-remove="' + i + '">' + escapeHtml(t("removeBtn")) + "</button>" +
+          ' <button type="button" class="mini-btn" data-issue-keep="' + i + '">' + escapeHtml(t("keepBtn")) + "</button></div>" : "") +
         (when ? '<div class="when">' + escapeHtml(t("takenAt")(when)) + "</div>" : '<div class="when">' + escapeHtml(t("noTime")) + "</div>") +
       "</div>" +
       '<div class="stop-btns">' +
@@ -565,7 +786,8 @@ function render(){
     var reason = p.found ? t("skipNoGps") : t("skipNoExif");
     return '<div class="skip-item">' + thumbHtml(p, 0) +
       '<div class="stop-info"><div class="fname">' + escapeHtml(p.name) + "</div>" +
-      '<div class="skip-reason">' + reason + "</div></div>" +
+      '<div class="skip-reason">' + reason + "</div>" +
+      '<button type="button" class="mini-btn" data-skip-place="' + i + '">' + escapeHtml(t("setOnMap")) + "</button></div>" +
       '<button type="button" class="icon-btn remove" data-skip-remove="' + i + '" aria-label="' + escapeHtml(t("removePhoto")) + '">✕</button></div>';
   }).join("");
 
@@ -613,20 +835,38 @@ function render(){
   }
   $("summary").innerHTML = parts.join("");
 
-  // Google Maps directions URLs support up to 9 waypoints between origin and destination.
   var warn = $("waypointWarn");
   if (n > 10){
     warn.hidden = false;
-    warn.textContent = t("waypointWarn")(n);
+    warn.textContent = t("waypointWarn2")(n);
   } else warn.hidden = true;
+
+  var segs = n > 10 ? googleSegments(stops) : [];
+  $("segmentBox").hidden = !segs.length;
+  if (segs.length){
+    $("segmentNote").textContent = t("segmentNote")(segs.length);
+    $("segmentBtns").innerHTML = segs.map(function(seg, i){
+      return '<a class="tool seg-btn" target="_blank" rel="noopener" href="' +
+        escapeHtml(googleUrlForPts(seg, state.mode)) + '">' + escapeHtml(t("segmentBtn")(i + 1)) + "</a>";
+    }).join("");
+  }
+  ["shareLinkBtn","gpxBtn","kmlBtn","summaryPngBtn"].forEach(function(id){ $(id).disabled = n < 1; });
+  paintStats();
+  queuePlaceNames();
 }
 
 $("stopsList").addEventListener("click", function(e){
+  var rm = e.target.closest("button[data-issue-remove]");
+  if (rm){ var ri = +rm.getAttribute("data-issue-remove");
+    if (state.stops[ri].url) URL.revokeObjectURL(state.stops[ri].url);
+    state.stops.splice(ri, 1); render(); return; }
+  var kp = e.target.closest("button[data-issue-keep]");
+  if (kp){ state.dismissed[state.stops[+kp.getAttribute("data-issue-keep")].id] = true; render(); return; }
   var btn = e.target.closest("button[data-act]");
   if (!btn) return;
   var i = +btn.getAttribute("data-i"), act = btn.getAttribute("data-act");
   if (act === "remove"){
-    URL.revokeObjectURL(state.stops[i].url);
+    if (state.stops[i].url) URL.revokeObjectURL(state.stops[i].url);
     state.stops.splice(i, 1);
   } else if (act === "up" && i > 0){
     var t = state.stops[i-1]; state.stops[i-1] = state.stops[i]; state.stops[i] = t;
@@ -636,10 +876,12 @@ $("stopsList").addEventListener("click", function(e){
   render();
 });
 $("skippedList").addEventListener("click", function(e){
+  var place = e.target.closest("button[data-skip-place]");
+  if (place){ openPicker(+place.getAttribute("data-skip-place")); return; }
   var btn = e.target.closest("button[data-skip-remove]");
   if (!btn) return;
   var i = +btn.getAttribute("data-skip-remove");
-  URL.revokeObjectURL(state.skipped[i].url);
+  if (state.skipped[i].url) URL.revokeObjectURL(state.skipped[i].url);
   state.skipped.splice(i, 1);
   render();
 });
@@ -654,7 +896,8 @@ $("sortBtn").addEventListener("click", function(){
 });
 $("reverseBtn").addEventListener("click", function(){ state.stops.reverse(); render(); });
 $("clearBtn").addEventListener("click", function(){
-  state.stops.concat(state.skipped).forEach(function(p){ URL.revokeObjectURL(p.url); });
+  state.stops.concat(state.skipped).forEach(function(p){ if (p.url) URL.revokeObjectURL(p.url); });
+  state.routeInfo = null; state.dismissed = {};
   state.stops = []; state.skipped = [];
   setStatus(null);
   render();
@@ -663,6 +906,7 @@ $("clearBtn").addEventListener("click", function(){
 Array.prototype.forEach.call(document.querySelectorAll(".modes button"), function(btn){
   btn.addEventListener("click", function(){
     state.mode = btn.getAttribute("data-mode");
+    try { localStorage.setItem("ptr-mode", state.mode); } catch(e){}
     Array.prototype.forEach.call(document.querySelectorAll(".modes button"), function(b){
       b.setAttribute("aria-pressed", b === btn ? "true" : "false");
     });
@@ -691,7 +935,7 @@ function applyLang(lang){
   document.documentElement.lang = lang === "en" ? "en" : "zh-Hant-HK";
   document.title = t("docTitle");
   $("appTitle").innerHTML = t("appTitle");
-  $("privacyText").innerHTML = t("privacy");
+  $("privacyText").innerHTML = t("privacy2");
   Array.prototype.forEach.call(document.querySelectorAll("[data-i18n]"), function(el){
     el.textContent = t(el.getAttribute("data-i18n"));
   });
@@ -703,11 +947,352 @@ function applyLang(lang){
   $("langZh").setAttribute("aria-pressed", lang === "zh" ? "true" : "false");
   $("langEn").setAttribute("aria-pressed", lang === "en" ? "true" : "false");
   $("copyNote").textContent = "";
+  try { localStorage.setItem("ptr-lang", lang); } catch(e){}
+  paintFeatureLabels();
   paintStatus();
   render();
 }
-$("langZh").addEventListener("click", function(){ applyLang("zh"); });
+$("langZh").addEventListener("click", function(){ var _savedLang = "zh", _savedMode = null;
+try { _savedLang = localStorage.getItem("ptr-lang") || "zh";
+      _savedMode = localStorage.getItem("ptr-mode"); } catch(e){}
+if (["walking","driving","transit","bicycling"].indexOf(_savedMode) >= 0) state.mode = _savedMode;
+syncModeButtons();
+if (location.hash.indexOf("#r=") === 0){
+  var _shared = decodeShareRoute(location.hash.slice(3));
+  if (_shared){
+    state.mode = _shared.mode; syncModeButtons();
+    state.stops = _shared.stops.map(function(p){
+      return {id: ++state.seq, name: "Stop", url: "", lat: p.lat, lng: p.lng,
+              time: p.time ? new Date(p.time) : null, found: true};
+    });
+  }
+}
+applyLang(_savedLang === "en" ? "en" : "zh");
+if ("serviceWorker" in navigator && location.protocol === "https:" &&
+    /(^|\.)github\.io$/.test(location.hostname)){
+  navigator.serviceWorker.register("sw.js").catch(function(){});
+} });
 $("langEn").addEventListener("click", function(){ applyLang("en"); });
+
+
+/* ================= 2026-12-24 improvements ================= */
+function fmtDist(km){
+  return km < 1 ? t("metres")(Math.round(km * 1000)) : t("km")(km.toFixed(1));
+}
+function fmtDur(sec){
+  var m = Math.round(sec / 60);
+  return m >= 60 ? t("hoursMins")(Math.floor(m / 60), m % 60) : t("mins")(m);
+}
+function paintStats(){
+  var card = $("statsCard"), stops = state.stops;
+  if (stops.length < 2){ card.hidden = true; card.innerHTML = ""; return; }
+  var s = computeStats(stops, state.routeInfo);
+  var rows = [];
+  rows.push([s.routed ? t("statDist") : t("statDistEst"), fmtDist(s.distKm)]);
+  if (s.durationSec) rows.push([t("statDuration"), fmtDur(s.durationSec)]);
+  if (s.ascent != null) rows.push([t("statAscent"), Math.round(s.ascent) + (LANG === "en" ? " m" : " 米")]);
+  if (s.descent != null) rows.push([t("statDescent"), Math.round(s.descent) + (LANG === "en" ? " m" : " 米")]);
+  if (s.highest != null) rows.push([t("statHigh"), Math.round(s.highest) + (LANG === "en" ? " m" : " 米")]);
+  if (s.lowest != null) rows.push([t("statLow"), Math.round(s.lowest) + (LANG === "en" ? " m" : " 米")]);
+  if (s.spanMin) rows.push([t("statSpan"), fmtDur(s.spanMin * 60)]);
+  if (s.paceMinPerKm) rows.push([t("statPace"), t("paceUnit")(s.paceMinPerKm.toFixed(1))]);
+  card.hidden = false;
+  card.innerHTML = "<h3>" + escapeHtml(t("statsTitle")) + "</h3><div class=\"stats-grid\">" +
+    rows.map(function(r){ return '<div class="stat"><span>' + escapeHtml(r[0]) +
+      "</span><b>" + escapeHtml(r[1]) + "</b></div>"; }).join("") + "</div>";
+}
+document.addEventListener("photoroute:routeinfo", function(e){
+  state.routeInfo = e.detail || null;
+  paintStats();
+});
+
+/* Place names via Nominatim, throttled + cached */
+var placeCache = {}, placeQueue = [], placeBusy = false;
+function queuePlaceNames(){
+  state.stops.forEach(function(p){
+    if (p.place && p.place[LANG] !== undefined) return;
+    var key = p.lat.toFixed(5) + "," + p.lng.toFixed(5) + "," + LANG;
+    if (placeCache[key] !== undefined){
+      p.place = p.place || {}; p.place[LANG] = placeCache[key]; paintPlace(p); return;
+    }
+    if (!placeQueue.some(function(q){ return q.key === key; }))
+      placeQueue.push({key: key, p: p, lang: LANG});
+  });
+  pumpPlaces();
+}
+function paintPlace(p){
+  var el = document.querySelector('[data-place-id="' + p.id + '"]');
+  if (el && p.place) el.textContent = p.place[LANG] || "";
+}
+function pumpPlaces(){
+  if (placeBusy || !placeQueue.length) return;
+  placeBusy = true;
+  var q = placeQueue.shift();
+  var url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&lat=" +
+    q.p.lat + "&lon=" + q.p.lng + "&accept-language=" + (q.lang === "en" ? "en" : "zh-HK");
+  fetch(url).then(function(r){ return r.json(); }).then(function(j){
+    var a = (j && j.address) || {};
+    var name = j && (j.name || a.neighbourhood || a.suburb || a.village || a.town ||
+                     a.city_district || a.city || a.county) || "";
+    placeCache[q.key] = name;
+    q.p.place = q.p.place || {}; q.p.place[q.lang] = name;
+    paintPlace(q.p);
+  }).catch(function(){
+    placeCache[q.key] = "";
+    q.p.place = q.p.place || {}; q.p.place[q.lang] = "";
+  }).then(function(){
+    setTimeout(function(){ placeBusy = false; pumpPlaces(); }, 1100);
+  });
+}
+
+/* Help modal */
+$("helpBtn").addEventListener("click", function(){
+  $("helpTitle").textContent = t("helpTitle");
+  $("helpBody").innerHTML = t("helpBody");
+  $("helpModal").hidden = false;
+});
+$("helpClose").addEventListener("click", function(){ $("helpModal").hidden = true; });
+$("helpModal").addEventListener("click", function(e){ if (e.target === this) this.hidden = true; });
+
+/* Map picker for skipped photos */
+var pickerMap = null, pickerIdx = null;
+function openPicker(idx){
+  pickerIdx = idx;
+  $("pickerTitle").textContent = t("pickerTitle");
+  $("pickerHint").textContent = t("pickerHint");
+  $("pickerNote").textContent = "";
+  $("pickerModal").hidden = false;
+  var load = window.PhotoRoute3D && window.PhotoRoute3D.loadAssets;
+  if (!load){ $("pickerNote").textContent = t("pickerLoadFail"); return; }
+  load(function(ok){
+    if (!ok){ $("pickerNote").textContent = t("pickerLoadFail"); return; }
+    var c = state.stops.length ? [state.stops[0].lng, state.stops[0].lat] : [114.17, 22.32];
+    if (!pickerMap){
+      pickerMap = new window.maplibregl.Map({
+        container: "pickerMap",
+        style: "https://tiles.openfreemap.org/styles/liberty",
+        center: c, zoom: 12,
+        attributionControl: {compact: true}
+      });
+      pickerMap.addControl(new window.maplibregl.NavigationControl(), "top-right");
+      pickerMap.on("click", function(e){
+        if (pickerIdx === null) return;
+        var p = state.skipped[pickerIdx];
+        if (!p) return;
+        p.lat = e.lngLat.lat; p.lng = e.lngLat.lng; p.place = null;
+        state.skipped.splice(pickerIdx, 1);
+        state.stops.push(p);
+        state.stops.sort(function(a, b){
+          if (a.time && b.time) return a.time - b.time;
+          if (a.time) return -1;
+          if (b.time) return 1;
+          return a.id - b.id;
+        });
+        pickerIdx = null;
+        $("pickerModal").hidden = true;
+        setStatus("added", 1);
+        render();
+      });
+    } else {
+      pickerMap.resize();
+      pickerMap.jumpTo({center: c, zoom: 12});
+    }
+  });
+}
+$("pickerClose").addEventListener("click", function(){
+  $("pickerModal").hidden = true; pickerIdx = null;
+});
+$("pickerModal").addEventListener("click", function(e){
+  if (e.target === this){ this.hidden = true; pickerIdx = null; }
+});
+
+/* Export helpers: visible feedback + share/download fallback */
+function exportNote(msg){
+  $("exportNote").textContent = msg;
+  setTimeout(function(){ if ($("exportNote").textContent === msg) $("exportNote").textContent = ""; }, 3500);
+}
+function shareOrDownload(blob, name){
+  var file = null;
+  try { file = new File([blob], name, {type: blob.type}); } catch(e){}
+  function dl(){
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    exportNote(t("exportDone"));
+  }
+  if (file && navigator.canShare && navigator.canShare({files: [file]})){
+    navigator.share({files: [file], title: name})
+      .then(function(){ exportNote(t("exportDone")); })
+      .catch(function(err){ if (!err || err.name !== "AbortError") dl(); });
+  } else dl();
+}
+function routeCoordsForExport(){
+  return state.routeInfo && state.routeInfo.coords && state.routeInfo.coords.length > 1
+    ? state.routeInfo.coords : null;
+}
+$("gpxBtn").addEventListener("click", function(){
+  try {
+    shareOrDownload(new Blob([buildGpx(state.stops, routeCoordsForExport(), "Photo to Route")],
+      {type: "application/gpx+xml"}), "photo-to-route.gpx");
+  } catch(e){ exportNote(t("exportFail")); }
+});
+$("kmlBtn").addEventListener("click", function(){
+  try {
+    shareOrDownload(new Blob([buildKml(state.stops, routeCoordsForExport(), "Photo to Route")],
+      {type: "application/vnd.google-earth.kml+xml"}), "photo-to-route.kml");
+  } catch(e){ exportNote(t("exportFail")); }
+});
+$("gpxImportBtn").addEventListener("click", function(){ $("gpxInput").click(); });
+$("gpxInput").addEventListener("change", function(){
+  var f = this.files && this.files[0];
+  this.value = "";
+  if (!f) return;
+  f.text().then(function(text){
+    var pts = parseGpx(text);
+    if (!pts.length){ exportNote(t("gpxFail")); setStatus(null); $("status").textContent = t("gpxFail"); return; }
+    pts.forEach(function(p){
+      state.stops.push({id: ++state.seq, name: p.name || "GPX", url: "",
+        lat: p.lat, lng: p.lng, time: p.time ? new Date(p.time) : null, found: true});
+    });
+    $("status").textContent = t("gpxImported")(pts.length);
+    render();
+  }).catch(function(){ $("status").textContent = t("gpxFail"); });
+});
+$("shareLinkBtn").addEventListener("click", function(){
+  if (!state.stops.length) return;
+  var url = location.origin + location.pathname + "#r=" + encodeShareRoute(state.stops, state.mode);
+  function done(){ exportNote(t("shareCopied")); }
+  if (navigator.clipboard && navigator.clipboard.writeText)
+    navigator.clipboard.writeText(url).then(done, function(){ fallbackCopy(url, done); });
+  else fallbackCopy(url, done);
+});
+
+/* Summary image card (PNG) */
+$("summaryPngBtn").addEventListener("click", function(){
+  try { shareOrDownload(summaryPngBlob(), "photo-to-route-summary.png"); }
+  catch(e){ exportNote(t("exportFail")); }
+});
+function summaryPngBlob(){
+  var W = 1080, H = 1350, cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  var x = cv.getContext("2d");
+  x.fillStyle = "#0d2b26"; x.fillRect(0, 0, W, H);
+  x.fillStyle = "#ffffff"; x.font = "900 64px sans-serif";
+  x.fillText(t("summaryCardTitle"), 64, 110);
+  x.font = "400 36px sans-serif"; x.fillStyle = "#bfe3da";
+  x.fillText(new Date().toISOString().slice(0, 10) + " · " + t("stopsWord")(state.stops.length), 64, 168);
+  // schematic route
+  var stops = state.stops;
+  var lats = stops.map(function(p){ return p.lat; }), lngs = stops.map(function(p){ return p.lng; });
+  var minLa = Math.min.apply(null, lats), maxLa = Math.max.apply(null, lats);
+  var minLn = Math.min.apply(null, lngs), maxLn = Math.max.apply(null, lngs);
+  var padLa = (maxLa - minLa) * 0.15 + 0.001, padLn = (maxLn - minLn) * 0.15 + 0.001;
+  function px(p){
+    return [80 + (p.lng - minLn + padLn) / (maxLn - minLn + 2 * padLn) * (W - 160),
+            240 + (1 - (p.lat - minLa + padLa) / (maxLa - minLa + 2 * padLa)) * 620];
+  }
+  x.strokeStyle = "#e4572e"; x.lineWidth = 10; x.lineJoin = "round"; x.lineCap = "round";
+  x.beginPath();
+  stops.forEach(function(p, i){ var q = px(p); i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]); });
+  x.stroke();
+  stops.forEach(function(p, i){
+    var q = px(p);
+    x.fillStyle = "#ffc400"; x.beginPath(); x.arc(q[0], q[1], 26, 0, Math.PI * 2); x.fill();
+    x.fillStyle = "#14201c"; x.font = "900 30px sans-serif"; x.textAlign = "center";
+    x.fillText(String(i + 1), q[0], q[1] + 11); x.textAlign = "left";
+  });
+  var s = computeStats(stops, state.routeInfo);
+  var lines = [[s.routed ? t("statDist") : t("statDistEst"), fmtDist(s.distKm)]];
+  if (s.durationSec) lines.push([t("statDuration"), fmtDur(s.durationSec)]);
+  if (s.ascent != null) lines.push([t("statAscent"), Math.round(s.ascent) + " m"]);
+  if (s.descent != null) lines.push([t("statDescent"), Math.round(s.descent) + " m"]);
+  if (s.spanMin) lines.push([t("statSpan"), fmtDur(s.spanMin * 60)]);
+  x.font = "400 40px sans-serif";
+  lines.forEach(function(r, i){
+    x.fillStyle = "#bfe3da"; x.fillText(r[0], 64, 980 + i * 66);
+    x.fillStyle = "#ffffff"; x.font = "800 44px sans-serif";
+    x.fillText(r[1], 560, 980 + i * 66); x.font = "400 40px sans-serif";
+  });
+  var bin = atob(cv.toDataURL("image/png").split(",")[1]);
+  var arr = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], {type: "image/png"});
+}
+
+/* Saved routes (localStorage, GitHub version) */
+function loadSaved(){
+  try { return JSON.parse(localStorage.getItem("ptr-saved-routes") || "[]"); }
+  catch(e){ return []; }
+}
+function storeSaved(list){
+  try { localStorage.setItem("ptr-saved-routes", JSON.stringify(list)); } catch(e){}
+}
+function paintSaved(){
+  var list = loadSaved();
+  $("savedTitle").textContent = t("savedTitle");
+  $("savedSub").textContent = t("savedSub");
+  $("saveRouteBtn").textContent = t("saveRouteBtn");
+  $("saveName").placeholder = t("saveNamePh");
+  $("savedList").innerHTML = list.length ? list.map(function(r, i){
+    return '<div class="saved-item"><div class="stop-info"><div class="fname">' +
+      escapeHtml(r.name) + '</div><div class="when">' + escapeHtml(t("stopsWord")(r.stops.length)) +
+      " · " + escapeHtml(r.savedAt || "") + '</div></div>' +
+      '<button type="button" class="mini-btn" data-saved-load="' + i + '">' + escapeHtml(t("loadBtn")) + "</button>" +
+      '<button type="button" class="mini-btn danger" data-saved-del="' + i + '">' + escapeHtml(t("deleteBtn")) + "</button></div>";
+  }).join("") : '<p class="empty-note">' + escapeHtml(t("savedEmpty")) + "</p>";
+}
+$("saveRouteBtn").addEventListener("click", function(){
+  if (!state.stops.length){ $("savedNote").textContent = t("savedNeedStops"); return; }
+  var name = $("saveName").value.trim() ||
+    t("defaultRouteName")(new Date().toISOString().slice(0, 10));
+  var list = loadSaved();
+  list.unshift({name: name, mode: state.mode, savedAt: new Date().toISOString().slice(0, 10),
+    stops: state.stops.map(function(p){
+      return {lat: p.lat, lng: p.lng, name: p.name,
+              time: p.time ? new Date(p.time).getTime() : null};
+    })});
+  storeSaved(list.slice(0, 30));
+  $("saveName").value = "";
+  $("savedNote").textContent = t("savedOk");
+  paintSaved();
+});
+$("savedList").addEventListener("click", function(e){
+  var load = e.target.closest("button[data-saved-load]");
+  var del = e.target.closest("button[data-saved-del]");
+  var list = loadSaved();
+  if (del){
+    list.splice(+del.getAttribute("data-saved-del"), 1);
+    storeSaved(list); paintSaved();
+    $("savedNote").textContent = t("savedDeleted");
+    return;
+  }
+  if (!load) return;
+  var r = list[+load.getAttribute("data-saved-load")];
+  if (!r) return;
+  state.stops = r.stops.map(function(p){
+    return {id: ++state.seq, name: p.name || "Stop", url: "", lat: p.lat, lng: p.lng,
+            time: p.time ? new Date(p.time) : null, found: true};
+  });
+  state.mode = r.mode || "walking";
+  syncModeButtons();
+  state.routeInfo = null;
+  render();
+});
+function syncModeButtons(){
+  Array.prototype.forEach.call(document.querySelectorAll(".modes button"), function(b){
+    b.setAttribute("aria-pressed", b.getAttribute("data-mode") === state.mode ? "true" : "false");
+  });
+}
+function paintFeatureLabels(){
+  $("helpBtn").textContent = t("helpBtn");
+  $("gpxImportBtn").textContent = t("gpxImport");
+  $("shareLinkBtn").textContent = t("shareLinkBtn");
+  $("summaryPngBtn").textContent = t("summaryPngBtn");
+  $("gpxBtn").textContent = "GPX";
+  $("kmlBtn").textContent = "KML";
+  paintSaved();
+}
 
 window.PhotoRoute = {
   getStops: function(){ return state.stops; },
@@ -717,7 +1302,26 @@ window.PhotoRoute = {
 var _render = render;
 render = function(){ _render(); document.dispatchEvent(new Event("photoroute:render")); };
 
-applyLang("zh");
+var _savedLang = "zh", _savedMode = null;
+try { _savedLang = localStorage.getItem("ptr-lang") || "zh";
+      _savedMode = localStorage.getItem("ptr-mode"); } catch(e){}
+if (["walking","driving","transit","bicycling"].indexOf(_savedMode) >= 0) state.mode = _savedMode;
+syncModeButtons();
+if (location.hash.indexOf("#r=") === 0){
+  var _shared = decodeShareRoute(location.hash.slice(3));
+  if (_shared){
+    state.mode = _shared.mode; syncModeButtons();
+    state.stops = _shared.stops.map(function(p){
+      return {id: ++state.seq, name: "Stop", url: "", lat: p.lat, lng: p.lng,
+              time: p.time ? new Date(p.time) : null, found: true};
+    });
+  }
+}
+applyLang(_savedLang === "en" ? "en" : "zh");
+if ("serviceWorker" in navigator && location.protocol === "https:" &&
+    /(^|\.)github\.io$/.test(location.hostname)){
+  navigator.serviceWorker.register("sw.js").catch(function(){});
+}
 
 /* Font size control: small / medium / large, remembered in localStorage. */
 (function(){
