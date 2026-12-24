@@ -952,7 +952,8 @@ function applyLang(lang){
   paintStatus();
   render();
 }
-$("langZh").addEventListener("click", function(){ var _savedLang = "zh", _savedMode = null;
+$("langZh").addEventListener("click", function(){ applyLang("zh"); });
+(function(){ var _savedLang = "zh", _savedMode = null;
 try { _savedLang = localStorage.getItem("ptr-lang") || "zh";
       _savedMode = localStorage.getItem("ptr-mode"); } catch(e){}
 if (["walking","driving","transit","bicycling"].indexOf(_savedMode) >= 0) state.mode = _savedMode;
@@ -971,7 +972,7 @@ applyLang(_savedLang === "en" ? "en" : "zh");
 if ("serviceWorker" in navigator && location.protocol === "https:" &&
     /(^|\.)github\.io$/.test(location.hostname)){
   navigator.serviceWorker.register("sw.js").catch(function(){});
-} });
+} })();
 $("langEn").addEventListener("click", function(){ applyLang("en"); });
 
 
