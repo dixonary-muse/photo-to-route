@@ -953,26 +953,7 @@ function applyLang(lang){
   render();
 }
 $("langZh").addEventListener("click", function(){ applyLang("zh"); });
-(function(){ var _savedLang = "zh", _savedMode = null;
-try { _savedLang = localStorage.getItem("ptr-lang") || "zh";
-      _savedMode = localStorage.getItem("ptr-mode"); } catch(e){}
-if (["walking","driving","transit","bicycling"].indexOf(_savedMode) >= 0) state.mode = _savedMode;
-syncModeButtons();
-if (location.hash.indexOf("#r=") === 0){
-  var _shared = decodeShareRoute(location.hash.slice(3));
-  if (_shared){
-    state.mode = _shared.mode; syncModeButtons();
-    state.stops = _shared.stops.map(function(p){
-      return {id: ++state.seq, name: "Stop", url: "", lat: p.lat, lng: p.lng,
-              time: p.time ? new Date(p.time) : null, found: true};
-    });
-  }
-}
-applyLang(_savedLang === "en" ? "en" : "zh");
-if ("serviceWorker" in navigator && location.protocol === "https:" &&
-    /(^|\.)github\.io$/.test(location.hostname)){
-  navigator.serviceWorker.register("sw.js").catch(function(){});
-} })();
+
 $("langEn").addEventListener("click", function(){ applyLang("en"); });
 
 
