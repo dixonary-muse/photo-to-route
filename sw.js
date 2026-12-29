@@ -1,5 +1,5 @@
 /* Photo to Route service worker: cache app shell, network-first for APIs. */
-var CACHE = "photo-to-route-v20261224a";
+var CACHE = "photo-to-route-v20261229a";
 var SHELL = ["./", "index.html", "assets/style.css", "assets/app.js", "assets/route3d.js",
   "assets/favicon.svg", "assets/icons/icon-192.png", "assets/icons/icon-512.png",
   "assets/map/maplibre-gl.js", "assets/map/maplibre-gl.css", "manifest.webmanifest"];
@@ -9,7 +9,7 @@ self.addEventListener("install", function(e){
 });
 self.addEventListener("activate", function(e){
   e.waitUntil(caches.keys().then(function(keys){
-    return Promise.all(keys.filter(function(k){ return k !== CACHE; })
+    return Promise.all(keys.filter(function(k){ return k.indexOf("photo-to-route-") === 0 && k !== CACHE; })
       .map(function(k){ return caches.delete(k); }));
   }).then(function(){ return self.clients.claim(); }));
 });
