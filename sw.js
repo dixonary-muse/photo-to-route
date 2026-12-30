@@ -1,7 +1,8 @@
 /* Photo to Route service worker: cache app shell, network-first for APIs. */
-var CACHE = "photo-to-route-v20261229a";
+var CACHE = "photo-to-route-v20261230a";
 var SHELL = ["./", "index.html", "assets/style.css", "assets/app.js", "assets/route3d.js",
-  "assets/favicon.svg", "assets/icons/icon-192.png", "assets/icons/icon-512.png",
+  "assets/favicon.svg", "assets/icons/icon-192.png", "assets/icons/icon-512.png", "assets/icons/icon-maskable-512.png",
+  "assets/icons/apple-touch-icon.png",
   "assets/map/maplibre-gl.js", "assets/map/maplibre-gl.css", "manifest.webmanifest"];
 self.addEventListener("install", function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){ return c.addAll(SHELL); })
