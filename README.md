@@ -17,7 +17,7 @@ Pick multiple photos and turn their locations into one Google Maps route, with a
 - **路線統計卡**：距離、預計時間、總爬升／下降、最高／最低點、相片時間跨度、平均速度
 - **匯出 GPX／KML**、**匯入 GPX** 軌跡、**複製分享連結**（開連結睇到同一條路線，唔使相）、**匯出摘要圖** PNG
 - **儲存路線**喺裝置（命名、再開、刪除；唔包相片檔案）
-- **使用說明**、**中英文介面**、**字體大小**小／中／大；語言、字體同交通方式選擇會記住
+- **使用說明**、**中英文介面**、**字體大小**小／中／大；語言、字體同交通方式選擇會記住，語言同字體並同其他 Dixonary GitHub 小工具共用
 - **PWA**：可以加入主畫面，app 本體快取，開得更快
 
 - Pick **multiple photos** from your Photo Library at once (drag and drop on desktop); EXIF GPS location and capture time are read on your device and stops are ordered by time
@@ -29,7 +29,7 @@ Pick multiple photos and turn their locations into one Google Maps route, with a
 - **Route stats card**: distance, estimated time, total ascent/descent, highest/lowest point, photo time span, average pace
 - **Export GPX / KML**, **import a GPX** track, **copy a share link** (opening it shows the same route, no photos needed), **export a summary image** PNG
 - **Save routes** on the device (name, reopen, delete; photo files not included)
-- **Help guide**, **Chinese / English** interface, **font size** small / medium / large; language, font size and travel mode are remembered
+- **Help guide**, **Chinese / English** interface, **font size** small / medium / large; language, font size and travel mode are remembered, with language and font size shared with the other Dixonary GitHub mini apps
 - **PWA**: add to home screen; the app shell is cached for faster opening
 
 ## 3D 地貌 · 3D landscape

@@ -1,6 +1,6 @@
 /* Photo to Route service worker: cache app shell, network-first for APIs. */
-var CACHE = "photo-to-route-v20261230b";
-var SHELL = ["./", "index.html", "assets/style.css", "assets/app.js", "assets/route3d.js",
+var CACHE = "photo-to-route-v20270101a";
+var SHELL = ["./", "index.html", "assets/style.css?v=20270101a", "assets/app.js?v=20270101a", "assets/route3d.js?v=20270101a",
   "assets/favicon.svg", "assets/icons/icon-192.png", "assets/icons/icon-512.png", "assets/icons/icon-maskable-512.png",
   "assets/icons/apple-touch-icon.png",
   "assets/map/maplibre-gl.js", "assets/map/maplibre-gl.css", "manifest.webmanifest"];
