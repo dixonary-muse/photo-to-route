@@ -606,7 +606,7 @@ Object.assign(STR.zh, {
   loadBtn: "開啟", deleteBtn: "刪除", savedDeleted: "已刪除。",
   defaultRouteName: function(d){ return "路線 " + d; },
   summaryCardTitle: "相片變路線", stopsWord: function(n){ return n + " 個停靠點"; },
-  privacy2: "<strong>相片唔會上載。</strong>讀取位置（EXIF）全部喺你部裝置嘅瀏覽器入面做；座標會傳送俾 Google Maps 載入預覽、OpenStreetMap Nominatim 顯示停靠點地名，開 3D 嗰陣亦會傳俾地圖／地形／路線服務。設定同儲存嘅路線只存喺呢部裝置。",
+  privacy2: "<strong>相片唔會上載。</strong>讀取位置（EXIF）全部喺你部裝置嘅瀏覽器入面做；座標會傳送俾 Google Maps 載入預覽、OpenStreetMap Nominatim 顯示停靠點地名，開 3D 嗰陣亦會傳俾地圖／地形／路線服務。設定同儲存嘅路線只存喺呢部裝置；語言同字體選擇會同其他 Dixonary GitHub 小工具共用。",
   waypointWarn2: function(n){ return "留意：Google Maps 路線連結最多 10 個停靠點。你而家有 " + n + " 個，下面會分段逐段開啟，唔會漏停靠點；app 入面預覽同 3D 路線包含全部停靠點。"; }
 });
 Object.assign(STR.en, {
@@ -641,7 +641,7 @@ Object.assign(STR.en, {
   loadBtn: "Open", deleteBtn: "Delete", savedDeleted: "Deleted.",
   defaultRouteName: function(d){ return "Route " + d; },
   summaryCardTitle: "Photo to Route", stopsWord: function(n){ return n + " stops"; },
-  privacy2: "<strong>Photos are never uploaded.</strong> Location data (EXIF) is read entirely in your device's browser; coordinates are sent to Google Maps for the preview, to OpenStreetMap Nominatim for stop place names, and to map/terrain/routing services when you open 3D. Settings and saved routes stay on this device.",
+  privacy2: "<strong>Photos are never uploaded.</strong> Location data (EXIF) is read entirely in your device's browser; coordinates are sent to Google Maps for the preview, to OpenStreetMap Nominatim for stop place names, and to map/terrain/routing services when you open 3D. Settings and saved routes stay on this device; language and font-size choices are shared with the other Dixonary GitHub mini apps.",
   waypointWarn2: function(n){ return "Note: a Google Maps directions link holds at most 10 stops. You have " + n + ", so use the segment buttons below to open it in parts with nothing skipped; the in-app preview and 3D route include every stop."; }
 });
 
@@ -947,7 +947,7 @@ function applyLang(lang){
   $("langZh").setAttribute("aria-pressed", lang === "zh" ? "true" : "false");
   $("langEn").setAttribute("aria-pressed", lang === "en" ? "true" : "false");
   $("copyNote").textContent = "";
-  try { localStorage.setItem("ptr-lang", lang); } catch(e){}
+  try { localStorage.setItem("dixonary-lang", lang); localStorage.setItem("ptr-lang", lang); } catch(e){}
   paintFeatureLabels();
   paintStatus();
   render();
@@ -1285,7 +1285,8 @@ var _render = render;
 render = function(){ _render(); document.dispatchEvent(new Event("photoroute:render")); };
 
 var _savedLang = "zh", _savedMode = null;
-try { _savedLang = localStorage.getItem("ptr-lang") || "zh";
+try { var _sharedLang = localStorage.getItem("dixonary-lang");
+      _savedLang = (_sharedLang === "zh" || _sharedLang === "en") ? _sharedLang : (localStorage.getItem("ptr-lang") || "zh");
       _savedMode = localStorage.getItem("ptr-mode"); } catch(e){}
 if (["walking","driving","transit","bicycling"].indexOf(_savedMode) >= 0) state.mode = _savedMode;
 syncModeButtons();
@@ -1317,7 +1318,11 @@ if ("serviceWorker" in navigator && location.protocol === "https:" &&
     return size;
   }
   var saved=null;
-  try{ saved=localStorage.getItem(KEY); }catch(e){}
+  try{
+    var shared={s:"small",m:"medium",l:"large"}[localStorage.getItem("dixonary-font-size")];
+    saved=shared || localStorage.getItem(KEY) || "medium";
+    localStorage.setItem("dixonary-font-size",{small:"s",medium:"m",large:"l"}[saved] || "m");
+  }catch(e){}
   var control=document.createElement("div");
   control.className="font-size-control";
   control.setAttribute("role","group");
@@ -1331,7 +1336,10 @@ if ("serviceWorker" in navigator && location.protocol === "https:" &&
     b.setAttribute("aria-label","字體"+item[1]+" Font size "+item[2].toLowerCase());
     b.addEventListener("click",function(){
       apply(item[0]);
-      try{ localStorage.setItem(KEY,item[0]); }catch(e){}
+      try{
+        localStorage.setItem("dixonary-font-size",{small:"s",medium:"m",large:"l"}[item[0]]);
+        localStorage.setItem(KEY,item[0]);
+      }catch(e){}
     });
     control.appendChild(b);
   });
